@@ -8,6 +8,40 @@ interface ConstructorProps {
 }
 
 /**
+ * Truncate text for card previews before trimming, normalization, or syntax highlighting.
+ * Skips leading blank lines while preserving indentation on the first non-blank line.
+ */
+export function truncatePreview(text: string, maxChars: number = 4096, maxLines: number = 40): string {
+	let start = 0;
+	let lineStart = 0;
+	while (start < text.length) {
+		const ch = text.charCodeAt(start);
+		if (ch === 32 || ch === 9) {
+			start++;
+		} else if (ch === 10) {
+			start++;
+			lineStart = start;
+		} else {
+			break;
+		}
+	}
+	start = lineStart;
+
+	const limit = Math.min(text.length, start + maxChars);
+	let end = start;
+	let lines = 0;
+	while (end < limit) {
+		if (text.charCodeAt(end) === 10) {
+			lines++;
+			if (lines >= maxLines) break;
+		}
+		end++;
+	}
+
+	return text.slice(start, end);
+}
+
+/**
  * Remove leading/trailing blank lines (empty lines or lines containing just spaces/tabs)
  * @param text The text to trim
  */
@@ -81,6 +115,6 @@ export class Label extends St.Label {
 	}
 
 	private updateLabel() {
-		this.text = normalizeIndentation(trim(this.label), this.tabWidth);
+		this.text = normalizeIndentation(trim(truncatePreview(this.label)), this.tabWidth);
 	}
 }

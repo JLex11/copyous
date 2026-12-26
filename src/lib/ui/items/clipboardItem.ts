@@ -35,6 +35,7 @@ export class ClipboardItem extends St.Button {
 
 	private readonly _box: St.Widget;
 	private readonly _header: ClipboardItemHeader;
+	private readonly _holeEffect: HoleEffect;
 	protected _content: St.BoxLayout;
 
 	constructor(
@@ -65,13 +66,14 @@ export class ClipboardItem extends St.Button {
 		this._header = new ClipboardItemHeader(ext, icon, title);
 		this._box.add_child(this._header);
 
+		this._holeEffect = new HoleEffect(this._header.buttons);
 		this._content = new St.BoxLayout({
 			style_class: 'clipboard-item-content',
 			orientation: Clutter.Orientation.VERTICAL,
 			x_expand: true,
 			y_expand: true,
 			clip_to_allocation: true,
-			effect: new HoleEffect(this._header.buttons),
+			effect: this._holeEffect,
 		});
 		this._box.add_child(this._content);
 
@@ -124,6 +126,7 @@ export class ClipboardItem extends St.Button {
 		this._header.connect('delete', () => this.forceDelete());
 		this._header.connect('open-menu', (_, x, y, w, h) => this.emit('open-menu', x, y, w, h));
 		this._header.connect('editing-finished', () => this.grab_key_focus());
+		this._header.connect('notify::has-visible-controls', () => this.updateHoleEffect());
 	}
 
 	get active(): ActiveState {
@@ -184,6 +187,12 @@ export class ClipboardItem extends St.Button {
 			this._box.set_child_above_sibling(this._header, this._content);
 			this._box.layout_manager = new Clutter.BinLayout();
 		}
+
+		this.updateHoleEffect();
+	}
+
+	private updateHoleEffect() {
+		this._holeEffect.enabled = !this._header.headerVisible && this._header.hasVisibleControls;
 	}
 
 	private delete() {

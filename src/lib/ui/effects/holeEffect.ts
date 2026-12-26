@@ -100,10 +100,25 @@ GObject.registerClass(HoleEffectBase);
 
 @registerClass()
 export class HoleEffect extends HoleEffectBase {
+	private _allocationSignalId: number = -1;
+
 	constructor(private target: Clutter.Actor) {
 		super();
+	}
 
-		target.connect('notify::allocation', () => this.queue_repaint());
+	override vfunc_set_actor(actor: Clutter.Actor | null): void {
+		if (this._allocationSignalId >= 0) {
+			this.target.disconnect(this._allocationSignalId);
+			this._allocationSignalId = -1;
+		}
+
+		super.vfunc_set_actor(actor);
+
+		if (actor) {
+			this._allocationSignalId = this.target.connect('notify::allocation', () => {
+				if (this.enabled) this.queue_repaint();
+			});
+		}
 	}
 
 	override vfunc_paint_target(node: Clutter.PaintNode, paintContext: Clutter.PaintContext) {

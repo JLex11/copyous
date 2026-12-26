@@ -72,6 +72,13 @@ class TimeLabel extends St.Label {
 		'active': flagsParamSpec('active', GObject.ParamFlags.READWRITE, ActiveState, ActiveState.None),
 		'custom-title': GObject.ParamSpec.string('custom-title', null, null, GObject.ParamFlags.READWRITE, ''),
 		'default-title': GObject.ParamSpec.string('default-title', null, null, GObject.ParamFlags.READWRITE, ''),
+		'has-visible-controls': GObject.ParamSpec.boolean(
+			'has-visible-controls',
+			null,
+			null,
+			GObject.ParamFlags.READABLE,
+			false,
+		),
 	},
 	Signals: {
 		'delete': {},
@@ -92,6 +99,7 @@ export class ClipboardItemHeader extends St.BoxLayout {
 	private _customTitle: string = '';
 	private _defaultTitle: string = '';
 	private _isEditing: boolean = false;
+	private _hasVisibleControls: boolean = false;
 
 	private readonly _headerIcon: St.Icon;
 	private readonly _headerContent: St.BoxLayout;
@@ -218,6 +226,10 @@ export class ClipboardItemHeader extends St.BoxLayout {
 
 		// Bind properties
 		this.bind_property('pinned', this._pinButton, 'checked', GObject.BindingFlags.BIDIRECTIONAL);
+	}
+
+	get hasVisibleControls() {
+		return this._hasVisibleControls;
 	}
 
 	get isEditing() {
@@ -451,5 +463,12 @@ export class ClipboardItemHeader extends St.BoxLayout {
 		this._menuButton.visible = visible;
 		this._deleteButton.visible = visible && deleteVisible;
 		this._tagIcon.visible = this._tag !== null && !this._pinButton.visible;
+
+		const hasVisibleControls =
+			this._pinButton.visible || this._menuButton.visible || this._deleteButton.visible || this._tagIcon.visible;
+		if (this._hasVisibleControls !== hasVisibleControls) {
+			this._hasVisibleControls = hasVisibleControls;
+			this.notify('has-visible-controls');
+		}
 	}
 }

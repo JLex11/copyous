@@ -406,7 +406,7 @@ export class ClipboardManager extends GObject.Object {
 			}
 
 			// Code
-			const slice = trimmed.slice(0, 10000);
+			const slice = trimmed.slice(0, 2048);
 			const n = Math.max(1, slice.length / 100);
 			const highlightResult = this.ext.hljs?.highlightAuto(slice);
 			if (highlightResult && highlightResult.language && highlightResult.relevance / n >= 3) {

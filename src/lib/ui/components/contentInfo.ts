@@ -35,6 +35,16 @@ function formatTime(seconds: number): string {
 	return res;
 }
 
+let _graphemeSegmenter: Intl.Segmenter | null = null;
+let _wordSegmenter: Intl.Segmenter | null = null;
+
+function isAscii(text: string): boolean {
+	for (let i = 0; i < text.length; i++) {
+		if (text.charCodeAt(i) > 127) return false;
+	}
+	return true;
+}
+
 function countLines(text: string): number {
 	let count = 1;
 	for (let i = 0; i < text.length; i++) {
@@ -106,15 +116,19 @@ export class TextInfo extends ContentInfo {
 
 	private updateCount() {
 		if (this._textCountMode === TextCountMode.Characters) {
-			const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 			let count = 0;
-			for (const _segment of segmenter.segment(this._text)) count++;
+			if (isAscii(this._text)) {
+				count = this._text.length;
+			} else {
+				_graphemeSegmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+				for (const _segment of _graphemeSegmenter.segment(this._text)) count++;
+			}
 
 			this._countLabel.text = ngettext('%d char', '%d chars', count).format(count);
 		} else if (this._textCountMode === TextCountMode.Words) {
-			const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
+			_wordSegmenter ??= new Intl.Segmenter(undefined, { granularity: 'word' });
 			let count = 0;
-			for (const segment of segmenter.segment(this._text)) {
+			for (const segment of _wordSegmenter.segment(this._text)) {
 				if (segment.isWordLike) count++;
 			}
 

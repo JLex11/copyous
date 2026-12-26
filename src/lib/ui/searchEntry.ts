@@ -17,7 +17,20 @@ import { ButtonMask } from '../misc/compatibility.js';
 import { Shortcut } from '../misc/shortcuts.js';
 import { TagsItem } from './components/tagsItem.js';
 
+function isAscii(s: string): boolean {
+	for (let i = 0; i < s.length; i++) {
+		if (s.charCodeAt(i) > 127) return false;
+	}
+	return true;
+}
+
 function localeContains(collator: Intl.Collator, text: string, query: string): boolean {
+	if (query.length === 0) return true;
+	if (text.length < query.length) return false;
+
+	if (text.toLowerCase().includes(query.toLowerCase())) return true;
+	if (isAscii(text) && isAscii(query)) return false;
+
 	for (let offset = 0; offset <= text.length - query.length; offset++) {
 		const comparison = collator.compare(text.substring(offset, offset + query.length), query);
 		if (comparison === 0) return true;
