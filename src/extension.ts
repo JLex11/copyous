@@ -12,6 +12,7 @@ import { ClipboardHistory, CopyousSettings, migrateSettings } from './lib/common
 import { SoundManager, tryCreateSoundManager } from './lib/common/sound.js';
 import { ClipboardEntry } from './lib/database/database.js';
 import { ClipboardEntryTracker } from './lib/database/entryTracker.js';
+import { BunWorkerClient } from './lib/misc/bunWorker.js';
 import { ClipboardManager } from './lib/misc/clipboard.js';
 import { MediaProbe } from './lib/misc/mediaProbe.js';
 import { NotificationManager } from './lib/misc/notifications.js';
@@ -25,6 +26,7 @@ export default class CopyousExtension extends Extension {
 	public logger!: ConsoleLike;
 
 	public mediaProbe!: MediaProbe;
+	public bunWorker!: BunWorkerClient;
 
 	public hljs: HLJSApi | null | undefined;
 	private hljsMonitor: Gio.FileMonitor | undefined;
@@ -58,9 +60,12 @@ export default class CopyousExtension extends Extension {
 
 		// Workers
 		this.mediaProbe = new MediaProbe(this);
+		this.bunWorker = new BunWorkerClient(this);
 
-		// Highlight.js
-		this.initHljs().catch(error);
+		// Highlight.js fallback when Bun AOT worker is unavailable
+		if (!this.bunWorker.isAvailable || !this.bunWorker.start()) {
+			this.initHljs().catch(error);
+		}
 
 		// Theme
 		this.themeManager = new ThemeManager(this);
@@ -173,6 +178,12 @@ export default class CopyousExtension extends Extension {
 			},
 			this,
 		);
+	}
+
+	public fallbackToLocalHljs(): void {
+		if (!this.hljs) {
+			this.initHljs().catch(this.logger.error.bind(this.logger));
+		}
 	}
 
 	private async initHljs() {
@@ -333,8 +344,18 @@ export default class CopyousExtension extends Extension {
 
 		// Database
 		const error = this.logger.error.bind(this.logger);
-		this.entryTracker?.destroy().catch(error);
+		const worker = this.bunWorker;
+		this.bunWorker = undefined!;
+		const tracker = this.entryTracker;
 		this.entryTracker = undefined;
+		if (tracker) {
+			tracker
+				.destroy()
+				.catch(error)
+				.finally(() => worker.destroy());
+		} else {
+			worker.destroy();
+		}
 
 		if (this.historyTimeoutId >= 0) GLib.source_remove(this.historyTimeoutId);
 		this.historyTimeoutId = -1;

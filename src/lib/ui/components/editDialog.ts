@@ -172,8 +172,11 @@ export class LanguagePopupMenu extends PopupMenu.PopupMenu<LanguagePopupMenuSign
 		const section = new ScrollablePopupMenuSection();
 		this.addMenuItem(section);
 
-		if (ext.hljs) {
-			const languages = ext.hljs
+		let languages: Language[] = [];
+		if (ext.bunWorker?.isAvailable && ext.bunWorker.languages.length > 0) {
+			languages = ext.bunWorker.languages;
+		} else if (ext.hljs) {
+			languages = ext.hljs
 				.listLanguages()
 				.map((language) => {
 					return {
@@ -182,10 +185,10 @@ export class LanguagePopupMenu extends PopupMenu.PopupMenu<LanguagePopupMenuSign
 					};
 				})
 				.sort((a, b) => a.name.localeCompare(b.name));
+		}
 
-			for (const language of languages) {
-				section.addAction(language.name, () => this.emit('language', language));
-			}
+		for (const language of languages) {
+			section.addAction(language.name, () => this.emit('language', language));
 		}
 	}
 }

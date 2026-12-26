@@ -407,16 +407,27 @@ export class ClipboardManager extends GObject.Object {
 
 			// Code
 			const slice = trimmed.slice(0, 2048);
-			const n = Math.max(1, slice.length / 100);
-			const highlightResult = this.ext.hljs?.highlightAuto(slice);
-			if (highlightResult && highlightResult.language && highlightResult.relevance / n >= 3) {
-				const id = highlightResult.language;
-				const name = this.ext.hljs?.getLanguage(id)?.name ?? id;
+			if (this.ext.bunWorker?.isAvailable) {
+				try {
+					const language = await this.ext.bunWorker.detectLanguage(slice);
+					if (language) {
+						return [ItemType.Code, content.text, { language }];
+					}
+				} catch (err) {
+					this.ext.logger.error('Bun worker language detection failed', err);
+				}
+			} else {
+				const n = Math.max(1, slice.length / 100);
+				const highlightResult = this.ext.hljs?.highlightAuto(slice);
+				if (highlightResult && highlightResult.language && highlightResult.relevance / n >= 3) {
+					const id = highlightResult.language;
+					const name = this.ext.hljs?.getLanguage(id)?.name ?? id;
 
-				const metadata = {
-					language: { id, name: id.length < name.length - 3 ? id.charAt(0) + id.slice(1) : name },
-				};
-				return [ItemType.Code, content.text, metadata];
+					const metadata = {
+						language: { id, name: id.length < name.length - 3 ? id.charAt(0) + id.slice(1) : name },
+					};
+					return [ItemType.Code, content.text, metadata];
+				}
 			}
 
 			// Text

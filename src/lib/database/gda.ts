@@ -337,8 +337,8 @@ export class GdaDatabase implements Database {
 			}
 		}
 
-		// Update to current version
-		if (version !== DATABASE_VERSION) {
+		// Update to current version without downgrading newer schemas (e.g. Bun SQLite v3)
+		if (version < DATABASE_VERSION) {
 			// UPDATE 'version' SET version=DATABASE_VERSION
 			const builder2 = new this._Gda.SqlBuilder({ stmt_type: this._Gda.SqlStatementType.UPDATE });
 			builder2.set_table('clipboard_version');

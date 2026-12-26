@@ -1,0 +1,98 @@
+import type { ItemType, Tag } from '../common/constants.js';
+import type { Language, Metadata } from '../database/database.js';
+
+export type UpdateableProperty = 'type' | 'content' | 'pinned' | 'tag' | 'datetime' | 'metadata' | 'title';
+
+export interface WorkerEntryDto {
+	id: number;
+	type: ItemType;
+	content: string;
+	pinned: boolean;
+	tag: Tag | null;
+	datetime: string;
+	metadata: Metadata | null;
+	title: string;
+}
+
+export interface WorkerRequestMap {
+	'ping': {
+		params: Record<string, never>;
+		result: { ok: true };
+	};
+	'db.init': {
+		params: { path: string | null };
+		result: { entries: WorkerEntryDto[] };
+	};
+	'db.entries': {
+		params: Record<string, never>;
+		result: { entries: WorkerEntryDto[] };
+	};
+	'db.selectConflict': {
+		params: { type: ItemType; content: string };
+		result: { id: number | null };
+	};
+	'db.insert': {
+		params: { type: ItemType; content: string; metadata: Metadata | null; datetime: string };
+		result: { entry: WorkerEntryDto | null };
+	};
+	'db.updateProperty': {
+		params: { id: number; property: UpdateableProperty; value: string | boolean | Metadata | null };
+		result: { conflictId: number };
+	};
+	'db.delete': {
+		params: { id: number };
+		result: { deleted: boolean };
+	};
+	'db.deleteOldest': {
+		params: { offset: number; olderThanMinutes: number };
+		result: { deleted: number[] };
+	};
+	'db.clear': {
+		params: { keepPinnedAndTagged: boolean };
+		result: { deleted: number[] };
+	};
+	'db.close': {
+		params: Record<string, never>;
+		result: { ok: true };
+	};
+	'hljs.detect': {
+		params: { code: string };
+		result: { language: Language | null };
+	};
+	'hljs.highlight': {
+		params: { code: string; language: string | null; light: boolean };
+		result: { markup: string; language: Language | null };
+	};
+	'hljs.listLanguages': {
+		params: Record<string, never>;
+		result: { languages: Language[] };
+	};
+}
+
+export type WorkerOp = keyof WorkerRequestMap;
+
+export interface WorkerRequest<K extends WorkerOp = WorkerOp> {
+	id: number;
+	op: K;
+	params: WorkerRequestMap[K]['params'];
+}
+
+export interface WorkerReadyEvent {
+	id: 0;
+	event: 'ready';
+	languages: Language[];
+}
+
+export interface WorkerSuccessResponse {
+	id: number;
+	ok: true;
+	result: unknown;
+}
+
+export interface WorkerErrorResponse {
+	id: number;
+	ok: false;
+	error: string;
+}
+
+export type WorkerResponse = WorkerReadyEvent | WorkerSuccessResponse | WorkerErrorResponse;

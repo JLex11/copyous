@@ -189,14 +189,23 @@ $(DIST_DIR)/theme.gresource: resources/theme.gresource.xml $(CSS) | $(DIST_DIR)
 
 RESOURCES := $(DIST_DIR)/resources.gresource $(DIST_DIR)/theme.gresource
 
+# Worker (Bun AOT)
+WORKER_SRC := $(shell find worker -name '*.ts' 2>/dev/null) src/lib/misc/bunWorkerProtocol.ts
+WORKER_AOT := $(DIST_DIR)/worker/copyous-worker.aot
+
+$(WORKER_AOT): $(WORKER_SRC) | $(DIST_DIR)
+	@mkdir -p $(@D)
+	bun build --compile --aot --no-compile-runtime --no-compile-function-source --outfile=$@ worker/worker.ts
+
 # Build all
-$(DIST_ZIP): $(DIST_DIR)/metadata.json $(TSC) $(CSS) $(SCHEMAS) $(DEBUG_SCHEMAS) $(RESOURCES) | $(DIST_DIR)
+$(DIST_ZIP): $(DIST_DIR)/metadata.json $(TSC) $(CSS) $(SCHEMAS) $(DEBUG_SCHEMAS) $(RESOURCES) $(WORKER_AOT) | $(DIST_DIR)
 	gnome-extensions pack $(DIST_DIR) -o $(@D) \
 		--force \
 		--podir=$(PO_PATH) \
 		--extra-source="lib" \
 		--extra-source="scripts" \
 		--extra-source="thirdparty" \
+		--extra-source="worker" \
 		--extra-source=$(ICONS_PATH) \
 		--extra-source="resources.gresource" \
 		--extra-source="theme.gresource"

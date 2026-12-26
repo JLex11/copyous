@@ -6,6 +6,7 @@ import type CopyousExtension from '../../extension.js';
 import { ItemType, getDefaultDatabaseFile, getImagePreviewPath } from '../common/constants.js';
 import { ClipboardHistory, DatabaseBackend } from '../common/settings.js';
 import { getLinkImagePath } from '../misc/link.js';
+import { BunSqliteDatabase } from './bunSqlite.js';
 import { ClipboardEntry, Database, Metadata } from './database.js';
 import { GdaDatabase } from './gda.js';
 import { JsonDatabase } from './json.js';
@@ -111,6 +112,19 @@ export class ClipboardEntryTracker {
 	}
 
 	private async initSqlite(file: Gio.File | null, showError: boolean): Promise<ClipboardEntry[] | null> {
+		if (this.ext.bunWorker?.isAvailable) {
+			try {
+				this.ext.logger.log(`Using ${file === null ? 'in-memory ' : ''}Bun SQLite worker database`);
+				this._database = new BunSqliteDatabase(this.ext, this.ext.bunWorker, file);
+				await this._database.init();
+				return await this._database.entries();
+			} catch (err) {
+				this.ext.logger.error('Failed to initialize Bun SQLite worker, falling back to Gda', err);
+				this.ext.bunWorker?.disableAndFallback();
+				this._database = undefined;
+			}
+		}
+
 		try {
 			// Check if DEBUG_COPYOUS_GDA_VERSION is set
 			const environment = GLib.get_environ();

@@ -263,6 +263,8 @@ export class CodeLabel extends St.Label {
 	private _showLineNumbers = true;
 
 	private _highlighted: string = '';
+	private _highlightSeq: number = 0;
+	private _destroyed: boolean = false;
 
 	public constructor(
 		private ext: CopyousExtension,
@@ -297,6 +299,9 @@ export class CodeLabel extends St.Label {
 	}
 
 	override destroy(): void {
+		this._destroyed = true;
+		this._highlightSeq++;
+
 		if (this._colorSchemeChangedId >= 0) {
 			this.ext.themeManager?.disconnect(this._colorSchemeChangedId);
 		}
@@ -362,8 +367,36 @@ export class CodeLabel extends St.Label {
 	private updateText() {
 		if (this._code == null) return;
 
+		const seq = ++this._highlightSeq;
+
 		// Trim indentation before highlighting to prevent empty lines
 		let text = normalizeIndentation(trim(truncatePreview(this._code)), this.tabWidth);
+		if (this.syntaxHighlighting && this.ext.bunWorker?.isAvailable) {
+			this._highlighted = GLib.markup_escape_text(text, text.length);
+			this.updateLabel();
+
+			const light = this.ext.themeManager?.colorScheme === CustomColorScheme.Light;
+			const languageId = this.language?.id ?? null;
+			this.ext.bunWorker
+				.highlight(text, languageId, light)
+				.then(({ markup, language }) => {
+					if (this._destroyed || seq !== this._highlightSeq) return;
+
+					this._highlighted = markup;
+					this.updateLabel();
+
+					// Store detected language
+					if (!languageId && language) {
+						this._language = language;
+						this.notify('language');
+					}
+				})
+				.catch(() => {
+					// Keep plain escaped preview on error
+				});
+			return;
+		}
+
 		if (this.syntaxHighlighting && this.ext.hljs != null) {
 			const language =
 				this.language && this.ext.hljs.getLanguage(this.language.id) != null ? this.language.id : null;
