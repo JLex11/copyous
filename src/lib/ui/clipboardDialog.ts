@@ -25,6 +25,7 @@ import { ClipboardScrollView } from './clipboardScrollView.js';
 import { ClipboardItemMenu } from './components/clipboardItemMenu.js';
 import { ConfirmClearHistoryDialog } from './indicator.js';
 import { CharacterItem } from './items/characterItem.js';
+import { ClipboardItem } from './items/clipboardItem.js';
 import { CodeItem } from './items/codeItem.js';
 import { ColorItem } from './items/colorItem.js';
 import { FileItem } from './items/fileItem.js';
@@ -329,6 +330,7 @@ export class ClipboardDialog extends Clutter.Actor {
 
 		// Scrollbox
 		this._scrollView = new ClipboardScrollView(ext);
+		this._scrollView.setItemFactory(this.createItem.bind(this));
 		this._dialog.add_child(this._scrollView);
 
 		this._widthConstraint = new Clutter.BindConstraint({
@@ -543,7 +545,11 @@ export class ClipboardDialog extends Clutter.Actor {
 	}
 
 	public addEntry(entry: ClipboardEntry): void {
-		let item;
+		this._scrollView.addEntry(entry);
+	}
+
+	private createItem(entry: ClipboardEntry): ClipboardItem | null {
+		let item: ClipboardItem | null;
 		try {
 			item = (() => {
 				switch (entry.type) {
@@ -570,11 +576,11 @@ export class ClipboardDialog extends Clutter.Actor {
 
 			if (!item) {
 				this.ext.logger.error('Unknown item type', entry);
-				return;
+				return null;
 			}
 		} catch (e) {
 			this.ext.logger.error(e);
-			return;
+			return null;
 		}
 
 		// Connect edit
@@ -631,7 +637,7 @@ export class ClipboardDialog extends Clutter.Actor {
 			this,
 		);
 
-		this._scrollView.addItem(item);
+		return item;
 	}
 
 	public dialogShortcut() {

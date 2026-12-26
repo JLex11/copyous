@@ -55,6 +55,17 @@ export interface WorkerRequestMap {
 		params: Record<string, never>;
 		result: { ok: true };
 	};
+	'db.search': {
+		params: {
+			query: string;
+			pinned: boolean;
+			excludePinned: boolean;
+			tag: Tag | null;
+			excludeTagged: boolean;
+			type: ItemType | null;
+		};
+		result: { ids: number[] };
+	};
 	'hljs.detect': {
 		params: { code: string };
 		result: { language: Language | null };

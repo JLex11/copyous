@@ -15,7 +15,7 @@ import type {
 } from '../src/lib/misc/bunWorkerProtocol.js';
 import { applyTheme } from './themeMap.js';
 
-const DATABASE_VERSION = 3;
+const DATABASE_VERSION = 4;
 
 const ALLOWED_UPDATE_COLUMNS = new Set<UpdateableProperty>([
 	'type',
@@ -201,6 +201,34 @@ function initDb(path: string | null): { entries: WorkerEntryDto[] } {
 				migrate();
 			}
 		}
+		/* falls through */
+		case 3: {
+			database.run(`
+				CREATE VIRTUAL TABLE IF NOT EXISTS clipboard_fts USING fts5(
+					content,
+					title,
+					metadata,
+					content='clipboard',
+					content_rowid='id',
+					tokenize='trigram case_sensitive 0'
+				);
+				CREATE TRIGGER IF NOT EXISTS clipboard_ai AFTER INSERT ON clipboard BEGIN
+					INSERT INTO clipboard_fts(rowid, content, title, metadata)
+					VALUES (new.id, new.content, COALESCE(new.title, ''), COALESCE(new.metadata, ''));
+				END;
+				CREATE TRIGGER IF NOT EXISTS clipboard_ad AFTER DELETE ON clipboard BEGIN
+					INSERT INTO clipboard_fts(clipboard_fts, rowid, content, title, metadata)
+					VALUES ('delete', old.id, old.content, COALESCE(old.title, ''), COALESCE(old.metadata, ''));
+				END;
+				CREATE TRIGGER IF NOT EXISTS clipboard_au AFTER UPDATE ON clipboard BEGIN
+					INSERT INTO clipboard_fts(clipboard_fts, rowid, content, title, metadata)
+					VALUES ('delete', old.id, old.content, COALESCE(old.title, ''), COALESCE(old.metadata, ''));
+					INSERT INTO clipboard_fts(rowid, content, title, metadata)
+					VALUES (new.id, new.content, COALESCE(new.title, ''), COALESCE(new.metadata, ''));
+				END;
+				INSERT INTO clipboard_fts(clipboard_fts) VALUES('rebuild');
+			`);
+		}
 	}
 
 	if (version !== DATABASE_VERSION) {
@@ -331,6 +359,62 @@ function clearDb(params: WorkerRequestMap['db.clear']['params']): WorkerRequestM
 	return { deleted: rows.map((r) => r.id) };
 }
 
+function searchEntries(params: WorkerRequestMap['db.search']['params']): WorkerRequestMap['db.search']['result'] {
+	const database = requireDb();
+	const clauses: string[] = [];
+	const bindings: (string | number)[] = [];
+
+	if (params.pinned) {
+		clauses.push('c.pinned = 1');
+	} else if (params.excludePinned) {
+		clauses.push('c.pinned = 0');
+	}
+
+	if (params.tag !== null) {
+		clauses.push('c.tag = ?');
+		bindings.push(params.tag);
+	} else if (params.excludeTagged) {
+		clauses.push('c.tag IS NULL');
+	}
+
+	if (params.type !== null) {
+		clauses.push('c.type = ?');
+		bindings.push(params.type);
+	}
+
+	const q = params.query;
+	if (q.length >= 3) {
+		const phrase = `"${q.replaceAll('"', '""')}"`;
+		const contentTitleExpr = `{content title} : ${phrase}`;
+		clauses.push(
+			`(
+				(c.type = 'Link' AND c.id IN (SELECT rowid FROM clipboard_fts WHERE clipboard_fts MATCH ?))
+				OR (c.type = 'Image' AND c.id IN (SELECT rowid FROM clipboard_fts WHERE title MATCH ?))
+				OR (c.type NOT IN ('Link', 'Image') AND c.id IN (SELECT rowid FROM clipboard_fts WHERE clipboard_fts MATCH ?))
+			)`,
+		);
+		bindings.push(phrase, phrase, contentTitleExpr);
+	} else if (q.length > 0) {
+		clauses.push(
+			`(
+				(c.type != 'Image' AND (
+					instr(lower(c.content), lower(?)) > 0
+					OR instr(lower(COALESCE(c.title, '')), lower(?)) > 0
+					OR (c.type = 'Link' AND instr(lower(COALESCE(c.metadata, '')), lower(?)) > 0)
+				))
+				OR (c.type = 'Image' AND instr(lower(COALESCE(c.title, '')), lower(?)) > 0)
+			)`,
+		);
+		bindings.push(q, q, q, q);
+	}
+
+	const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+	const rows = database
+		.query<{ id: number }, (string | number)[]>(`SELECT c.id FROM clipboard c ${whereSql} ORDER BY c.datetime DESC`)
+		.all(...bindings);
+	return { ids: rows.map((r) => r.id) };
+}
+
 function detectLanguage(code: string): Language | null {
 	const n = Math.max(1, code.length / 100);
 	const result = hljs.highlightAuto(code);
@@ -379,6 +463,8 @@ function dispatch(req: WorkerRequest): unknown {
 				db = null;
 			}
 			return { ok: true };
+		case 'db.search':
+			return searchEntries(req.params as WorkerRequestMap['db.search']['params']);
 		case 'hljs.detect': {
 			const p = req.params as WorkerRequestMap['hljs.detect']['params'];
 			return { language: detectLanguage(p.code) };

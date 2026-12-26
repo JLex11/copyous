@@ -4,6 +4,7 @@ import St from 'gi://St';
 
 import type CopyousExtension from '../../extension.js';
 import { enumParamSpec, registerClass } from '../common/gjs.js';
+import { ClipboardEntry } from '../database/database.js';
 import { get_first_visible_child, get_last_visible_child } from '../misc/actor.js';
 import { ClipboardScrollContainer } from './clipboardScrollContainer.js';
 import { ClipboardItem } from './items/clipboardItem.js';
@@ -48,6 +49,8 @@ export class ClipboardScrollView extends St.ScrollView {
 
 		this.connect('notify::width', this.scrollbarWorkaround.bind(this));
 		this._scrollContainer.connect('notify::width', this.scrollbarWorkaround.bind(this));
+		this.hadjustment.connect('notify::value', () => this.maybeLoadMore());
+		this.vadjustment.connect('notify::value', () => this.maybeLoadMore());
 
 		// Connect properties
 		this.ext.settings.connectObject(
@@ -78,8 +81,19 @@ export class ClipboardScrollView extends St.ScrollView {
 		this.updateScrollbar();
 	}
 
-	public addItem(item: ClipboardItem) {
-		this._scrollContainer.addItem(item);
+	public setItemFactory(factory: (entry: ClipboardEntry) => ClipboardItem | null) {
+		this._scrollContainer.setItemFactory(factory);
+	}
+
+	public addEntry(entry: ClipboardEntry) {
+		this._scrollContainer.addEntry(entry);
+	}
+
+	private maybeLoadMore() {
+		const adj = this._orientation === Clutter.Orientation.HORIZONTAL ? this.hadjustment : this.vadjustment;
+		if (adj.upper > 0 && adj.value + adj.page_size >= adj.upper - Math.max(adj.page_size, 300)) {
+			this._scrollContainer.loadMore();
+		}
 	}
 
 	public clearItems() {
@@ -148,6 +162,7 @@ export class ClipboardScrollView extends St.ScrollView {
 
 		// End
 		if (key === Clutter.KEY_End) {
+			this._scrollContainer.loadMore(50);
 			const child = get_last_visible_child(this._scrollContainer);
 			if (child) {
 				this._scrollContainer.focusChild(child);
