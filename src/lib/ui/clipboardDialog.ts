@@ -281,6 +281,8 @@ export class ClipboardDialog extends Clutter.Actor {
 	private readonly _dialog: St.BoxLayout;
 	private readonly _header: ClipboardDialogHeader;
 	private readonly _scrollView: ClipboardScrollView;
+	private readonly _batchBarContainer: St.Widget;
+	private readonly _batchBarLayout: CollapsibleHeaderLayout;
 	private readonly _batchBar: St.BoxLayout;
 	private readonly _batchCountLabel: St.Label;
 	private readonly _batchGroupButton: St.Button;
@@ -346,12 +348,24 @@ export class ClipboardDialog extends Clutter.Actor {
 		this._dialog.add_child(this._scrollView);
 
 		// Batch selection bar
+		this._batchBarLayout = new CollapsibleHeaderLayout();
+		this._batchBarLayout.expansion = 0;
+		this._batchBarLayout.enableCollapse = true;
+
+		this._batchBarContainer = new St.Widget({
+			layout_manager: this._batchBarLayout,
+			clip_to_allocation: true,
+			x_expand: true,
+			visible: false,
+		});
+
 		this._batchBar = new St.BoxLayout({
 			style_class: 'clipboard-batch-bar',
 			x_align: Clutter.ActorAlign.CENTER,
 			y_align: Clutter.ActorAlign.CENTER,
-			visible: false,
+			opacity: 0,
 		});
+		this._batchBarContainer.add_child(this._batchBar);
 		this._batchCountLabel = new St.Label({
 			style_class: 'clipboard-batch-bar-label',
 			y_align: Clutter.ActorAlign.CENTER,
@@ -366,7 +380,7 @@ export class ClipboardDialog extends Clutter.Actor {
 		pasteBatchBtn.connect('clicked', () => {
 			if (this._selectedEntries.length === 0) return;
 			const batch = [...this._selectedEntries];
-			this.clearSelection();
+			this.clearSelection(false);
 			this.emit('paste-batch', batch);
 			this.close();
 		});
@@ -393,7 +407,7 @@ export class ClipboardDialog extends Clutter.Actor {
 		clearBatchBtn.connect('clicked', () => this.clearSelection());
 		this._batchBar.add_child(clearBatchBtn);
 
-		this._dialog.add_child(this._batchBar);
+		this._dialog.add_child(this._batchBarContainer);
 
 		this._widthConstraint = new Clutter.BindConstraint({
 			coordinate: Clutter.BindCoordinate.WIDTH,
@@ -558,7 +572,7 @@ export class ClipboardDialog extends Clutter.Actor {
 	public close() {
 		if (!this.opened) return;
 
-		this.clearSelection();
+		this.clearSelection(false);
 		this._closing = true;
 		this.opened = false;
 		this._updateCursor = true;
@@ -636,22 +650,63 @@ export class ClipboardDialog extends Clutter.Actor {
 		this._scrollView.syncSelectionBadges();
 	}
 
-	private clearSelection(): void {
+	private clearSelection(animate: boolean = true): void {
 		if (this._selectedEntries.length === 0) return;
 		for (const entry of this._selectedEntries) {
 			entry.disconnectObject(this);
 		}
 		this._selectedEntries = [];
-		this.updateBatchBar();
+		this.updateBatchBar(animate);
 		this._scrollView.syncSelectionBadges();
 	}
 
-	private updateBatchBar(): void {
+	private updateBatchBar(animate: boolean = true): void {
 		const count = this._selectedEntries.length;
-		this._batchBar.visible = count > 0;
 		if (count > 0) {
 			this._batchCountLabel.text = ngettext('%d selected', '%d selected', count).format(count);
 			this._batchGroupButton.visible = count >= 2;
+			this._batchBarContainer.visible = true;
+
+			if (animate) {
+				this._batchBarContainer.ease_property('@layout.expansion', 1, {
+					mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+					duration: 180,
+				});
+				this._batchBar.ease({
+					opacity: 255,
+					mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+					duration: 180,
+				});
+			} else {
+				this._batchBarContainer.remove_all_transitions();
+				this._batchBar.remove_all_transitions();
+				this._batchBarLayout.expansion = 1;
+				this._batchBar.opacity = 255;
+			}
+			return;
+		}
+
+		if (animate && this._batchBarContainer.visible) {
+			this._batchBarContainer.ease_property('@layout.expansion', 0, {
+				mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+				duration: 150,
+				onComplete: () => {
+					if (this._selectedEntries.length === 0) {
+						this._batchBarContainer.visible = false;
+					}
+				},
+			});
+			this._batchBar.ease({
+				opacity: 0,
+				mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+				duration: 150,
+			});
+		} else {
+			this._batchBarContainer.remove_all_transitions();
+			this._batchBar.remove_all_transitions();
+			this._batchBarLayout.expansion = 0;
+			this._batchBar.opacity = 0;
+			this._batchBarContainer.visible = false;
 		}
 	}
 
