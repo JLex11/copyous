@@ -15,6 +15,7 @@ export const ItemType = {
 	Link: 'Link',
 	Character: 'Character',
 	Color: 'Color',
+	Group: 'Group',
 } as const;
 
 export type ItemType = (typeof ItemType)[keyof typeof ItemType];
@@ -28,6 +29,7 @@ export const ItemTypes = [
 	ItemType.Link,
 	ItemType.Character,
 	ItemType.Color,
+	ItemType.Group,
 ] as const;
 
 export const Tag = {

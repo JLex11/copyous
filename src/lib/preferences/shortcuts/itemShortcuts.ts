@@ -60,47 +60,11 @@ export class ItemShortcuts extends Adw.PreferencesGroup {
 
 @registerClass()
 export class ItemActivationShortcuts extends Adw.PreferencesGroup {
-	private readonly _settings: CopyousSettings;
-
-	private readonly _swapCopyPasteRow: Adw.SwitchRow;
-	private readonly _pasteRow: ShortcutRow;
-	private readonly _copyRow: ShortcutRow;
-
-	constructor(prefs: Preferences) {
+	constructor(_prefs: Preferences) {
 		super();
 
-		this._swapCopyPasteRow = new Adw.SwitchRow({
-			title: _('Swap Copy Shortcut'),
-			subtitle: _('Swap copy and paste shortcuts'),
-		});
-		this.add(this._swapCopyPasteRow);
-		this._swapCopyPasteRow.connect('notify::active', this.updateShortcuts.bind(this));
-
-		this._pasteRow = new ShortcutRow(_('Paste Item'), 'Return space');
-		this.add(this._pasteRow);
-		this._copyRow = new ShortcutRow(_('Copy Item'), '<Shift>Return space');
-		this.add(this._copyRow);
+		this.add(new ShortcutRow(_('Paste Item'), 'Return space'));
+		this.add(new ShortcutRow(_('Toggle Multi-Select (Batch Paste)'), '<Shift>Return space'));
 		this.add(new ShortcutRow(_('Activate Default Action'), '<Ctrl>Return space'));
-
-		this._settings = prefs.getSettings();
-		this._settings.bind('swap-copy-shortcut', this._swapCopyPasteRow, 'active', null);
-		this._settings.connect('changed::paste-on-copy', this.updateShortcuts.bind(this));
-
-		this.updateShortcuts();
-	}
-
-	private updateShortcuts() {
-		const pasteOnCopy = this._settings.get_boolean('paste-on-copy');
-		this._swapCopyPasteRow.sensitive = pasteOnCopy;
-		if (!pasteOnCopy) {
-			this._pasteRow.shortcuts = [];
-			this._copyRow.shortcuts = ['Return space'];
-		} else if (this._swapCopyPasteRow.active) {
-			this._pasteRow.shortcuts = ['<Shift>Return space'];
-			this._copyRow.shortcuts = ['Return space'];
-		} else {
-			this._pasteRow.shortcuts = ['Return space'];
-			this._copyRow.shortcuts = ['<Shift>Return space'];
-		}
 	}
 }

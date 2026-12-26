@@ -25,6 +25,7 @@ export class ClipboardScrollContainer extends St.BoxLayout {
 	private readonly ext: CopyousExtension;
 	private readonly _statusItem: StatusItem;
 	private _itemFactory: ((entry: ClipboardEntry) => ClipboardItem | null) | null = null;
+	private _selectionIndexProvider: ((entryId: number) => number) | null = null;
 	private _entries: ClipboardEntry[] = [];
 	private _items: Map<number, ClipboardItem> = new Map();
 	private _matchedIds: Set<number> | null = null;
@@ -49,6 +50,16 @@ export class ClipboardScrollContainer extends St.BoxLayout {
 
 	public setItemFactory(factory: (entry: ClipboardEntry) => ClipboardItem | null): void {
 		this._itemFactory = factory;
+	}
+
+	public setSelectionIndexProvider(provider: (entryId: number) => number): void {
+		this._selectionIndexProvider = provider;
+	}
+
+	public syncSelectionBadges(): void {
+		for (const [id, item] of this._items) {
+			item.setSelectionIndex(this._selectionIndexProvider?.(id) ?? 0);
+		}
 	}
 
 	private updateVisible() {
@@ -296,6 +307,7 @@ export class ClipboardScrollContainer extends St.BoxLayout {
 
 				if (!item.visible) item.visible = true;
 				item.setSearchSnippet(this.getSnippetForEntry(entry));
+				item.setSelectionIndex(this._selectionIndexProvider?.(entry.id) ?? 0);
 				shown++;
 			} else {
 				if (matches) hasMore = true;

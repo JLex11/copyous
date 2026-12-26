@@ -38,6 +38,8 @@ const TYPE_MAP: Record<string, ItemType> = {
 	char: 'Character',
 	color: 'Color',
 	colour: 'Color',
+	group: 'Group',
+	batch: 'Group',
 };
 
 const TAG_SET = new Set<Tag>(['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple', 'slate']);

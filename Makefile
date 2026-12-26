@@ -190,7 +190,7 @@ $(DIST_DIR)/theme.gresource: resources/theme.gresource.xml $(CSS) | $(DIST_DIR)
 RESOURCES := $(DIST_DIR)/resources.gresource $(DIST_DIR)/theme.gresource
 
 # Worker (Bun AOT)
-WORKER_SRC := $(shell find worker -name '*.ts' 2>/dev/null) src/lib/misc/bunWorkerProtocol.ts
+WORKER_SRC := $(shell find worker -name '*.ts' 2>/dev/null) src/lib/misc/bunWorkerProtocol.ts src/lib/misc/searchParser.ts
 WORKER_AOT := $(DIST_DIR)/worker/copyous-worker.aot
 
 $(WORKER_AOT): $(WORKER_SRC) | $(DIST_DIR)

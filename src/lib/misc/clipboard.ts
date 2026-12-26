@@ -11,7 +11,7 @@ import { Color } from '../common/color.js';
 import { ItemType, getImagesPath } from '../common/constants.js';
 import type { SignalMethods } from '../common/gjs.js';
 import { registerClass } from '../common/gjs.js';
-import { ClipboardEntry, FileOperation, Metadata } from '../database/database.js';
+import { ClipboardEntry, FileOperation, GroupMetadata, GroupSubItem, Metadata } from '../database/database.js';
 import { ClipboardEntryTracker } from '../database/entryTracker.js';
 import { Keyboard } from './keyboard.js';
 
@@ -63,18 +63,21 @@ function isTerminalWindow(window: Meta.Window | null): boolean {
 }
 
 const ClipboardManagerSignals = {
-	clipboard: {
+	'clipboard': {
 		param_types: [ClipboardEntry.$gtype as GObject.GType<ClipboardEntry>],
 	},
-	text: {
+	'text': {
 		param_types: [GObject.TYPE_STRING],
 	},
-	image: {
+	'image': {
 		param_types: [
 			GObject.TYPE_JSOBJECT as unknown as GObject.GType<Uint8Array>,
 			GObject.TYPE_INT,
 			GObject.TYPE_INT,
 		],
+	},
+	'batch-recording-changed': {
+		param_types: [GObject.TYPE_BOOLEAN, GObject.TYPE_INT],
 	},
 } as const;
 
@@ -93,6 +96,10 @@ export class ClipboardManager extends GObject.Object {
 	private keyboard: Keyboard | undefined;
 	private signalId: number = -1;
 	private pasteSignalId: number = -1;
+	private batchPasteTimers: number[] = [];
+
+	private batchRecording: boolean = false;
+	private batchItems: GroupSubItem[] = [];
 
 	private prevClipboard: [ContentType, string] | null = null;
 
@@ -121,8 +128,36 @@ export class ClipboardManager extends GObject.Object {
 
 		if (this.signalId >= 0) this.selection.disconnect(this.signalId);
 		if (this.pasteSignalId >= 0) GLib.source_remove(this.pasteSignalId);
+		this.clearBatchPasteTimers();
 		this.signalId = -1;
 		this.pasteSignalId = -1;
+	}
+
+	private clearBatchPasteTimers() {
+		for (const id of this.batchPasteTimers) {
+			GLib.source_remove(id);
+		}
+		this.batchPasteTimers = [];
+	}
+
+	public get isBatchRecording(): boolean {
+		return this.batchRecording;
+	}
+
+	public get batchCount(): number {
+		return this.batchItems.length;
+	}
+
+	private sendPasteKey(terminal: boolean | null, content: ClipboardContent) {
+		this.keyboard ??= new Keyboard();
+
+		// https://github.com/Tudmotu/gnome-shell-extension-clipboard-indicator/blob/89c57703641a9d5d15f899f6e780174641911d95/extension.js#L1094
+		if (terminal ?? this.keyboard.purpose === Clutter.InputContentPurpose.TERMINAL) {
+			if (content.type === ContentType.Image) return;
+			this.keyboard.chord([Clutter.KEY_Control_L, Clutter.KEY_Shift_L, Clutter.KEY_Insert]);
+		} else {
+			this.keyboard.chord([Clutter.KEY_Shift_L, Clutter.KEY_Insert]);
+		}
 	}
 
 	public copyContent(content: ClipboardContent) {
@@ -169,21 +204,9 @@ export class ClipboardManager extends GObject.Object {
 		if (!this.ext.settings.get_boolean('paste-on-copy')) return;
 
 		if (this.pasteSignalId >= 0) GLib.source_remove(this.pasteSignalId);
+		this.clearBatchPasteTimers();
 		this.pasteSignalId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
-			this.keyboard ??= new Keyboard();
-
-			// https://github.com/Tudmotu/gnome-shell-extension-clipboard-indicator/blob/89c57703641a9d5d15f899f6e780174641911d95/extension.js#L1094
-			if (terminal ?? this.keyboard.purpose === Clutter.InputContentPurpose.TERMINAL) {
-				if (content.type === ContentType.Image) {
-					this.pasteSignalId = -1;
-					return GLib.SOURCE_REMOVE;
-				}
-
-				this.keyboard.chord([Clutter.KEY_Control_L, Clutter.KEY_Shift_L, Clutter.KEY_Insert]);
-			} else {
-				this.keyboard.chord([Clutter.KEY_Shift_L, Clutter.KEY_Insert]);
-			}
-
+			this.sendPasteKey(terminal, content);
 			this.pasteSignalId = -1;
 			return GLib.SOURCE_REMOVE;
 		});
@@ -213,41 +236,190 @@ export class ClipboardManager extends GObject.Object {
 		await this.handleEntry(entry, true);
 	}
 
+	private flattenEntries(entries: ClipboardEntry[]): GroupSubItem[] {
+		const out: GroupSubItem[] = [];
+		for (const entry of entries) {
+			if (entry.type === ItemType.Group) {
+				const meta = entry.metadata as Partial<GroupMetadata> | null;
+				for (const sub of meta?.items ?? []) {
+					out.push(sub);
+				}
+			} else {
+				out.push({
+					type: entry.type,
+					content: entry.content,
+					metadata: entry.metadata,
+					title: entry.title,
+				});
+			}
+		}
+		return out;
+	}
+
+	private summarizeGroupItems(items: GroupSubItem[]): string {
+		const parts: string[] = [];
+		for (const item of items) {
+			if (item.title) {
+				parts.push(item.title);
+			} else if (item.type === ItemType.Image) {
+				parts.push(Gio.File.new_for_uri(item.content).get_basename() ?? 'image');
+			} else if (item.type === ItemType.File || item.type === ItemType.Files) {
+				parts.push(
+					item.content
+						.split('\n')
+						.map((uri) => Gio.File.new_for_uri(uri).get_basename() ?? uri)
+						.join(', '),
+				);
+			} else {
+				parts.push(item.content);
+			}
+		}
+		return parts.join('\n');
+	}
+
+	private async resolveItemContent(type: ItemType, content: string): Promise<ClipboardContent | null> {
+		switch (type) {
+			case ItemType.Text:
+			case ItemType.Code:
+			case ItemType.Link:
+			case ItemType.Character:
+			case ItemType.Color:
+				return { type: ContentType.Text, text: content };
+			case ItemType.Image:
+				try {
+					const image = Gio.File.new_for_uri(content);
+					const [contents, _etag] = await image.load_contents_async(null);
+					const [contentType] = Gio.content_type_guess(image.get_path(), contents);
+					const mimetype = Gio.content_type_get_mime_type(contentType);
+					if (!mimetype) return null;
+
+					const checksum = GLib.compute_checksum_for_bytes(GLib.ChecksumType.MD5, contents);
+					if (!checksum) return null;
+
+					return { type: ContentType.Image, mimetype, data: contents, checksum };
+				} catch {
+					return null;
+				}
+			case ItemType.File:
+			case ItemType.Files:
+				return { type: ContentType.File, paths: content.split('\n'), operation: FileOperation.Copy };
+			default:
+				return null;
+		}
+	}
+
+	public async pasteEntries(entries: ClipboardEntry[]) {
+		const flat = this.flattenEntries(entries);
+		if (flat.length === 0) return;
+
+		if (this.ext.settings.get_boolean('update-date-on-copy')) {
+			const now = GLib.DateTime.new_now_utc();
+			for (const entry of entries) {
+				entry.datetime = now;
+			}
+		}
+
+		const resolved = (
+			await Promise.all(flat.map((item) => this.resolveItemContent(item.type, item.content)))
+		).filter((c): c is ClipboardContent => c !== null);
+		if (resolved.length === 0) return;
+
+		if (resolved.length === 1 || !this.ext.settings.get_boolean('paste-on-copy')) {
+			this.pasteContent(resolved[0]!);
+			return;
+		}
+
+		const terminal = this.savedTerminal;
+		this.savedTerminal = null;
+
+		if (this.pasteSignalId >= 0) {
+			GLib.source_remove(this.pasteSignalId);
+			this.pasteSignalId = -1;
+		}
+		this.clearBatchPasteTimers();
+
+		const delay = this.ext.settings.get_int('batch-paste-delay');
+		for (let i = 0; i < resolved.length; i++) {
+			const content = resolved[i]!;
+			const timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250 + i * delay, () => {
+				this.copyContent(content);
+				this.sendPasteKey(terminal, content);
+				const idx = this.batchPasteTimers.indexOf(timerId);
+				if (idx !== -1) this.batchPasteTimers.splice(idx, 1);
+				return GLib.SOURCE_REMOVE;
+			});
+			this.batchPasteTimers.push(timerId);
+		}
+	}
+
+	public async createGroupFromEntries(entries: ClipboardEntry[]): Promise<ClipboardEntry | null> {
+		const items = this.flattenEntries(entries);
+		if (items.length === 0) return null;
+
+		if (items.length === 1) {
+			const item = items[0]!;
+			const entry = await this.tracker.insert(item.type, item.content, item.metadata);
+			if (entry) this.emit('clipboard', entry);
+			return entry;
+		}
+
+		const content = this.summarizeGroupItems(items);
+		const metadata: GroupMetadata = { items };
+		const entry = await this.tracker.insert(ItemType.Group, content, metadata);
+		if (entry) {
+			this.emit('clipboard', entry);
+		}
+		return entry;
+	}
+
+	public async toggleBatchRecording() {
+		if (!this.batchRecording) {
+			this.batchRecording = true;
+			this.batchItems = [];
+			this.emit('batch-recording-changed', true, 0);
+			return;
+		}
+
+		this.batchRecording = false;
+		const items = this.batchItems;
+		this.batchItems = [];
+		this.emit('batch-recording-changed', false, 0);
+
+		if (items.length === 0) return;
+		if (items.length === 1) {
+			const single = items[0]!;
+			const entry = await this.tracker.insert(single.type, single.content, single.metadata);
+			if (entry) this.emit('clipboard', entry);
+			return;
+		}
+
+		const content = this.summarizeGroupItems(items);
+		const metadata: GroupMetadata = { items };
+		const entry = await this.tracker.insert(ItemType.Group, content, metadata);
+		if (entry) this.emit('clipboard', entry);
+	}
+
 	private async handleEntry(entry: ClipboardEntry, paste: boolean) {
+		if (entry.type === ItemType.Group) {
+			if (paste) {
+				await this.pasteEntries([entry]);
+			} else {
+				if (this.ext.settings.get_boolean('update-date-on-copy')) {
+					entry.datetime = GLib.DateTime.new_now_utc();
+				}
+				this.copyContent({ type: ContentType.Text, text: entry.content });
+			}
+			return;
+		}
+
 		const fn = paste ? this.pasteContent.bind(this) : this.copyContent.bind(this);
 
 		if (this.ext.settings.get_boolean('update-date-on-copy')) {
 			entry.datetime = GLib.DateTime.new_now_utc();
 		}
 
-		switch (entry.type) {
-			case ItemType.Text:
-			case ItemType.Code:
-			case ItemType.Link:
-			case ItemType.Character:
-			case ItemType.Color:
-				return fn({ type: ContentType.Text, text: entry.content });
-			case ItemType.Image:
-				try {
-					const image = Gio.File.new_for_uri(entry.content);
-					const [contents, _etag] = await image.load_contents_async(null);
-					const [contentType] = Gio.content_type_guess(image.get_path(), contents);
-					const mimetype = Gio.content_type_get_mime_type(contentType);
-					if (!mimetype) break;
-
-					const checksum = GLib.compute_checksum_for_bytes(GLib.ChecksumType.MD5, contents);
-					if (!checksum) return;
-
-					return fn({ type: ContentType.Image, mimetype, data: contents, checksum });
-				} catch {
-					break;
-				}
-			case ItemType.File:
-			case ItemType.Files: {
-				const paths = entry.content.split('\n');
-				return fn({ type: ContentType.File, paths, operation: FileOperation.Copy });
-			}
-		}
+		const resolved = await this.resolveItemContent(entry.type, entry.content);
+		if (resolved) fn(resolved);
 	}
 
 	private shouldSave(mimeTypes: readonly string[]): boolean {
@@ -307,6 +479,12 @@ export class ClipboardManager extends GObject.Object {
 			if (!res) return;
 
 			const [type, text, metadata] = res;
+			if (this.batchRecording) {
+				this.batchItems.push({ type, content: text, metadata, title: '' });
+				this.emit('batch-recording-changed', true, this.batchItems.length);
+				return;
+			}
+
 			const entry = await this.tracker.insert(type, text, metadata);
 			if (entry) {
 				this.emit('clipboard', entry);

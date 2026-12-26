@@ -90,6 +90,14 @@ export default class CopyousExtension extends Extension {
 				await this.clipboardManager?.pasteEntry(entry);
 				this.indicator?.showEntry(entry);
 			},
+			'paste-batch',
+			async (_: unknown, entries: ClipboardEntry[]) => {
+				await this.clipboardManager?.pasteEntries(entries);
+			},
+			'group-batch',
+			async (_: unknown, entries: ClipboardEntry[]) => {
+				await this.clipboardManager?.createGroupFromEntries(entries);
+			},
 			'clear-history',
 			(_: unknown, history: ClipboardHistory) => this.entryTracker?.clear(history),
 			this,
@@ -99,6 +107,8 @@ export default class CopyousExtension extends Extension {
 		this.indicator.connectObject(
 			'open-dialog',
 			() => this.clipboardDialog?.open(),
+			'toggle-batch-copy',
+			() => this.clipboardManager?.toggleBatchRecording(),
 			'clear-history',
 			(_: unknown, history: ClipboardHistory) => this.entryTracker?.clear(history),
 			this,
@@ -133,6 +143,8 @@ export default class CopyousExtension extends Extension {
 			() => this.clipboardDialog?.dialogShortcut(),
 			'toggle-incognito-mode',
 			() => this.indicator?.toggleIncognito(),
+			'toggle-batch-copy',
+			() => this.clipboardManager?.toggleBatchRecording(),
 			this,
 		);
 
@@ -175,6 +187,10 @@ export default class CopyousExtension extends Extension {
 				this.indicator?.animate();
 				this.notificationManager?.imageNotification(image, width, height);
 				this.soundManager?.playSound();
+			},
+			'batch-recording-changed',
+			(_: unknown, recording: boolean, count: number) => {
+				this.indicator?.setBatchRecording(recording, count);
 			},
 			this,
 		);

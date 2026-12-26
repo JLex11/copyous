@@ -5,6 +5,7 @@ import Graphene from 'gi://Graphene';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import { gettext as _, ngettext } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as IBusManager from 'resource:///org/gnome/shell/misc/ibusManager.js';
 import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Layout from 'resource:///org/gnome/shell/ui/layout.js';
@@ -30,6 +31,7 @@ import { CodeItem } from './items/codeItem.js';
 import { ColorItem } from './items/colorItem.js';
 import { FileItem } from './items/fileItem.js';
 import { FilesItem } from './items/filesItem.js';
+import { GroupItem } from './items/groupItem.js';
 import { ImageItem } from './items/imageItem.js';
 import { LinkItem } from './items/linkItem.js';
 import { TextItem } from './items/textItem.js';
@@ -254,6 +256,8 @@ class ClipboardDialogFooter extends St.BoxLayout {
 	Signals: {
 		'copy': { param_types: [GObject.TYPE_JSOBJECT] },
 		'paste': { param_types: [GObject.TYPE_JSOBJECT] },
+		'paste-batch': { param_types: [GObject.TYPE_JSOBJECT] },
+		'group-batch': { param_types: [GObject.TYPE_JSOBJECT] },
 		'clear-history': { param_types: [GObject.TYPE_INT] },
 	},
 })
@@ -264,6 +268,7 @@ export class ClipboardDialog extends Clutter.Actor {
 	private _updateCursor: boolean = true;
 	private _nextCursor: [number, number] | null = null;
 	private _cursor: [number, number] | null = null;
+	private _selectedEntries: ClipboardEntry[] = [];
 
 	private _orientation: Clutter.Orientation = Clutter.Orientation.HORIZONTAL;
 
@@ -276,6 +281,9 @@ export class ClipboardDialog extends Clutter.Actor {
 	private readonly _dialog: St.BoxLayout;
 	private readonly _header: ClipboardDialogHeader;
 	private readonly _scrollView: ClipboardScrollView;
+	private readonly _batchBar: St.BoxLayout;
+	private readonly _batchCountLabel: St.Label;
+	private readonly _batchGroupButton: St.Button;
 	private readonly _footer: ClipboardDialogFooter;
 	private readonly _clipboardItemMenu: ClipboardItemMenu;
 
@@ -317,7 +325,7 @@ export class ClipboardDialog extends Clutter.Actor {
 
 		this._header.connect('open-settings', this.openSettings.bind(this));
 		this._header.connect('clear-history', this.confirmClearHistory.bind(this));
-		this._header.searchEntry.connect('search', (_, query: SearchQuery) => this._scrollView.search(query));
+		this._header.searchEntry.connect('search', (_src, query: SearchQuery) => this._scrollView.search(query));
 		this._header.searchEntry.connect('activate', () => this._scrollView.activateFirst());
 
 		this._header.connect('notify::header-visible', () => {
@@ -331,7 +339,61 @@ export class ClipboardDialog extends Clutter.Actor {
 		// Scrollbox
 		this._scrollView = new ClipboardScrollView(ext);
 		this._scrollView.setItemFactory(this.createItem.bind(this));
+		this._scrollView.setSelectionIndexProvider((id) => {
+			const idx = this._selectedEntries.findIndex((e) => e.id === id);
+			return idx === -1 ? 0 : idx + 1;
+		});
 		this._dialog.add_child(this._scrollView);
+
+		// Batch selection bar
+		this._batchBar = new St.BoxLayout({
+			style_class: 'clipboard-batch-bar',
+			x_align: Clutter.ActorAlign.CENTER,
+			y_align: Clutter.ActorAlign.CENTER,
+			visible: false,
+		});
+		this._batchCountLabel = new St.Label({
+			style_class: 'clipboard-batch-bar-label',
+			y_align: Clutter.ActorAlign.CENTER,
+		});
+		this._batchBar.add_child(this._batchCountLabel);
+
+		const pasteBatchBtn = new St.Button({
+			style_class: 'dialog-header-button clipboard-batch-bar-button suggested',
+			label: _('Paste'),
+			can_focus: true,
+		});
+		pasteBatchBtn.connect('clicked', () => {
+			if (this._selectedEntries.length === 0) return;
+			const batch = [...this._selectedEntries];
+			this.clearSelection();
+			this.emit('paste-batch', batch);
+			this.close();
+		});
+		this._batchBar.add_child(pasteBatchBtn);
+
+		this._batchGroupButton = new St.Button({
+			style_class: 'dialog-header-button clipboard-batch-bar-button',
+			label: _('Group'),
+			can_focus: true,
+		});
+		this._batchGroupButton.connect('clicked', () => {
+			if (this._selectedEntries.length < 2) return;
+			const batch = [...this._selectedEntries];
+			this.clearSelection();
+			this.emit('group-batch', batch);
+		});
+		this._batchBar.add_child(this._batchGroupButton);
+
+		const clearBatchBtn = new St.Button({
+			style_class: 'dialog-header-button clipboard-batch-bar-button',
+			label: _('Clear'),
+			can_focus: true,
+		});
+		clearBatchBtn.connect('clicked', () => this.clearSelection());
+		this._batchBar.add_child(clearBatchBtn);
+
+		this._dialog.add_child(this._batchBar);
 
 		this._widthConstraint = new Clutter.BindConstraint({
 			coordinate: Clutter.BindCoordinate.WIDTH,
@@ -356,9 +418,9 @@ export class ClipboardDialog extends Clutter.Actor {
 			'activate',
 			() => this.close(),
 			'copy',
-			(_: unknown, s: string) => ext.clipboardManager?.copyText(s),
+			(_src: unknown, s: string) => ext.clipboardManager?.copyText(s),
 			'paste',
-			(_: unknown, s: string) => ext.clipboardManager?.pasteText(s),
+			(_src: unknown, s: string) => ext.clipboardManager?.pasteText(s),
 			this,
 		);
 
@@ -496,6 +558,7 @@ export class ClipboardDialog extends Clutter.Actor {
 	public close() {
 		if (!this.opened) return;
 
+		this.clearSelection();
 		this._closing = true;
 		this.opened = false;
 		this._updateCursor = true;
@@ -549,6 +612,49 @@ export class ClipboardDialog extends Clutter.Actor {
 		this._scrollView.addEntry(entry);
 	}
 
+	private toggleSelectEntry(entry: ClipboardEntry): void {
+		const idx = this._selectedEntries.findIndex((e) => e.id === entry.id);
+		if (idx !== -1) {
+			this._selectedEntries.splice(idx, 1);
+			entry.disconnectObject(this);
+		} else {
+			this._selectedEntries.push(entry);
+			entry.connectObject(
+				'delete',
+				() => {
+					const i = this._selectedEntries.findIndex((e) => e.id === entry.id);
+					if (i !== -1) {
+						this._selectedEntries.splice(i, 1);
+						this.updateBatchBar();
+						this._scrollView.syncSelectionBadges();
+					}
+				},
+				this,
+			);
+		}
+		this.updateBatchBar();
+		this._scrollView.syncSelectionBadges();
+	}
+
+	private clearSelection(): void {
+		if (this._selectedEntries.length === 0) return;
+		for (const entry of this._selectedEntries) {
+			entry.disconnectObject(this);
+		}
+		this._selectedEntries = [];
+		this.updateBatchBar();
+		this._scrollView.syncSelectionBadges();
+	}
+
+	private updateBatchBar(): void {
+		const count = this._selectedEntries.length;
+		this._batchBar.visible = count > 0;
+		if (count > 0) {
+			this._batchCountLabel.text = ngettext('%d selected', '%d selected', count).format(count);
+			this._batchGroupButton.visible = count >= 2;
+		}
+	}
+
 	private createItem(entry: ClipboardEntry): ClipboardItem | null {
 		let item: ClipboardItem | null;
 		try {
@@ -570,6 +676,8 @@ export class ClipboardDialog extends Clutter.Actor {
 						return new CharacterItem(this.ext, entry);
 					case ItemType.Color:
 						return new ColorItem(this.ext, entry);
+					case ItemType.Group:
+						return new GroupItem(this.ext, entry);
 					default:
 						return null;
 				}
@@ -596,7 +704,7 @@ export class ClipboardDialog extends Clutter.Actor {
 		// Connect item menu
 		item.connectObject(
 			'open-menu',
-			(_: unknown, x: number, y: number, w: number, h: number) => {
+			(_src: unknown, x: number, y: number, w: number, h: number) => {
 				// Connect the menu signal to update the hover state of the item and remove the signal when the menu is closed
 				const signalId = this._clipboardItemMenu.connect('open-state-changed', (_menu, state: boolean) => {
 					item.sync_hover();
@@ -621,16 +729,18 @@ export class ClipboardDialog extends Clutter.Actor {
 
 		// Connect activation
 		item.connectObject(
+			'toggle-select',
+			() => this.toggleSelectEntry(entry),
 			'activate',
 			() => {
-				const swap = this.ext.settings.get_boolean('swap-copy-shortcut');
-				this.emit(swap ? 'copy' : 'paste', entry);
-				this.close();
-			},
-			'activate-shift',
-			() => {
-				const swap = this.ext.settings.get_boolean('swap-copy-shortcut');
-				this.emit(swap ? 'paste' : 'copy', entry);
+				if (this._selectedEntries.length > 0) {
+					const batch = [...this._selectedEntries];
+					this.clearSelection();
+					this.emit('paste-batch', batch);
+					this.close();
+					return;
+				}
+				this.emit('paste', entry);
 				this.close();
 			},
 			'activate-ctrl',
@@ -638,7 +748,7 @@ export class ClipboardDialog extends Clutter.Actor {
 				if (this._clipboardItemMenu.activateDefaultAction(entry)) this.close();
 			},
 			'activate-action',
-			(_: unknown, id: string) => {
+			(_src: unknown, id: string) => {
 				if (this._clipboardItemMenu.activateAction(entry, id)) this.close();
 			},
 			this,
@@ -757,8 +867,12 @@ export class ClipboardDialog extends Clutter.Actor {
 	override vfunc_key_press_event(event: Clutter.Event): boolean {
 		const key = event.get_key_symbol();
 
-		// Close on escape
+		// Clear selection or close on escape
 		if (key === Clutter.KEY_Escape) {
+			if (this._selectedEntries.length > 0) {
+				this.clearSelection();
+				return Clutter.EVENT_STOP;
+			}
 			this.close();
 			return Clutter.EVENT_STOP;
 		}

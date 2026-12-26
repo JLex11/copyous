@@ -25,6 +25,7 @@ import { ClipboardItemHeader } from './clipboardItemHeader.js';
 		'activate-shift': {},
 		'activate-ctrl': {},
 		'activate-action': { param_types: [GObject.TYPE_STRING] },
+		'toggle-select': {},
 		'edit': {},
 		'preview': {},
 		'open-menu': { param_types: [GObject.TYPE_INT, GObject.TYPE_INT, GObject.TYPE_INT, GObject.TYPE_INT] },
@@ -35,7 +36,9 @@ export class ClipboardItem extends St.Button {
 	private _protectTagged: boolean = true;
 	private _middleClickAction: MiddleClickAction = MiddleClickAction.None;
 
+	private readonly _wrapper: St.Widget;
 	private readonly _box: St.Widget;
+	private readonly _selectionBadge: St.Label;
 	private readonly _header: ClipboardItemHeader;
 	private readonly _holeEffect: HoleEffect;
 	protected _content: St.BoxLayout;
@@ -57,13 +60,30 @@ export class ClipboardItem extends St.Button {
 			height: 200,
 		});
 
+		this._wrapper = new St.Widget({
+			x_expand: true,
+			y_expand: true,
+			layout_manager: new Clutter.BinLayout(),
+		});
+		this.set_child(this._wrapper);
+
 		this._box = new St.Widget({
 			style_class: 'clipboard-item-box',
 			x_expand: true,
 			y_expand: true,
 			layout_manager: new Clutter.BoxLayout({ orientation: Clutter.Orientation.VERTICAL }),
 		});
-		this.set_child(this._box);
+		this._wrapper.add_child(this._box);
+
+		this._selectionBadge = new St.Label({
+			style_class: 'clipboard-item-selection-badge',
+			x_align: Clutter.ActorAlign.END,
+			y_align: Clutter.ActorAlign.START,
+			x_expand: true,
+			y_expand: true,
+			visible: false,
+		});
+		this._wrapper.add_child(this._selectionBadge);
 
 		this._header = new ClipboardItemHeader(ext, icon, title);
 		this._box.add_child(this._header);
@@ -147,6 +167,17 @@ export class ClipboardItem extends St.Button {
 		// Overridden by TextItem and CodeItem
 	}
 
+	public setSelectionIndex(index: number): void {
+		if (index > 0) {
+			this._selectionBadge.text = String(index);
+			this._selectionBadge.visible = true;
+			this.add_style_class_name('batch-selected');
+		} else {
+			this._selectionBadge.visible = false;
+			this.remove_style_class_name('batch-selected');
+		}
+	}
+
 	private updateSize() {
 		const width = this.ext.settings.get_int('item-width');
 		const height = this.ext.settings.get_int('item-height');
@@ -220,7 +251,7 @@ export class ClipboardItem extends St.Button {
 			if (event.has_control_modifier()) {
 				this.emit('activate-ctrl');
 			} else if (event.has_shift_modifier()) {
-				this.emit('activate-shift');
+				this.emit('toggle-select');
 			} else {
 				this.emit('activate');
 			}
@@ -286,6 +317,16 @@ export class ClipboardItem extends St.Button {
 		// Quick preview (Ctrl+P)
 		if (event.has_control_modifier() && (key === Clutter.KEY_p || key === Clutter.KEY_P)) {
 			this.emit('preview');
+			return Clutter.EVENT_STOP;
+		}
+
+		// Toggle multi-select (Shift+Enter / Shift+Space)
+		if (
+			event.has_shift_modifier() &&
+			!event.has_control_modifier() &&
+			(key === Clutter.KEY_Return || key === Clutter.KEY_KP_Enter || key === Clutter.KEY_space)
+		) {
+			this.emit('toggle-select');
 			return Clutter.EVENT_STOP;
 		}
 

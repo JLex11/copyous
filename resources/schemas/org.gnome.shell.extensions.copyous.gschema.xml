@@ -342,6 +342,15 @@
 			<default>['&lt;Super&gt;&lt;Control&gt;&lt;Shift&gt;v']</default>
 			<summary>Shortcut to toggle incognito mode</summary>
 		</key>
+		<key name="toggle-batch-copy-shortcut" type="as">
+			<default>['&lt;Super&gt;&lt;Shift&gt;b']</default>
+			<summary>Shortcut to toggle batch copy recording mode</summary>
+		</key>
+		<key name="batch-paste-delay" type="i">
+			<range min="20" max="1000"/>
+			<default>100</default>
+			<summary>Delay in milliseconds between sequential pastes in batch paste mode</summary>
+		</key>
 		<key name="open-clipboard-dialog-behavior" enum="org.gnome.shell.extensions.copyous.OpenClipboardDialogBehavior">
 			<default>'toggle'</default>
 			<summary>Behavior of the open clipboard dialog shortcut when the dialog is open/closed.</summary>

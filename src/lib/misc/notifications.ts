@@ -13,7 +13,7 @@ import type CopyousExtension from '../../extension.js';
 import { ItemType } from '../common/constants.js';
 import { registerClass } from '../common/gjs.js';
 import { Icon, loadIcon } from '../common/icons.js';
-import { ClipboardEntry } from '../database/database.js';
+import { ClipboardEntry, GroupMetadata } from '../database/database.js';
 import { normalizeIndentation, trim } from '../ui/components/label.js';
 import { commonDirectory } from '../ui/items/filesItem.js';
 
@@ -158,6 +158,13 @@ export class NotificationManager extends GObject.Object {
 				title = _('Copied Color');
 				gicon = loadIcon(this.ext, Icon.Color);
 				break;
+			case ItemType.Group: {
+				const count = (entry.metadata as Partial<GroupMetadata> | null)?.items?.length ?? 0;
+				title = ngettext('Copied Group (%d Item)', 'Copied Group (%d Items)', count).format(count);
+				gicon = loadIcon(this.ext, Icon.Group);
+				body = previewText(entry.content);
+				break;
+			}
 		}
 
 		const source = this.source;

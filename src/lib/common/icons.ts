@@ -32,6 +32,7 @@ export const Icon = {
 	Down: 'pan-down-symbolic',
 	DragHandle: 'list-drag-handle-symbolic',
 	Edit: 'document-edit-symbolic',
+	Group: 'view-grid-symbolic',
 	Help: 'help-about-symbolic',
 	Hide: 'view-conceal-symbolic',
 	Left: 'pan-start-symbolic',

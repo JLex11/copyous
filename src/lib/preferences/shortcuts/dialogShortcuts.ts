@@ -23,6 +23,17 @@ export class DialogShortcuts extends Adw.PreferencesGroup {
 		const toggleIncognito = new ShortcutRow(_('Toggle Incognito Mode'), '', true);
 		this.add(toggleIncognito);
 
+		const toggleBatchCopy = new ShortcutRow(_('Toggle Batch Copy Mode'), '', true);
+		toggleBatchCopy.subtitle = _('Record copied items into a single grouped card');
+		this.add(toggleBatchCopy);
+
+		const batchPasteDelay = new Adw.SpinRow({
+			title: _('Batch Paste Delay'),
+			subtitle: _('Delay in milliseconds between sequential pastes'),
+			adjustment: new Gtk.Adjustment({ lower: 20, upper: 1000, step_increment: 10, page_increment: 50 }),
+		});
+		this.add(batchPasteDelay);
+
 		const openDialogBehaviour = new Adw.ComboRow({
 			title: _('Open Clipboard Dialog Behavior'),
 			model: Gtk.StringList.new([_('Toggle Dialog'), _('Open / Select Next Item')]),
@@ -33,10 +44,14 @@ export class DialogShortcuts extends Adw.PreferencesGroup {
 		const settings: CopyousSettings = prefs.getSettings();
 		settings.bind('open-clipboard-dialog-shortcut', openDialog, 'shortcuts', Gio.SettingsBindFlags.DEFAULT);
 		settings.bind('toggle-incognito-mode-shortcut', toggleIncognito, 'shortcuts', Gio.SettingsBindFlags.DEFAULT);
+		settings.bind('toggle-batch-copy-shortcut', toggleBatchCopy, 'shortcuts', Gio.SettingsBindFlags.DEFAULT);
+		settings.bind('batch-paste-delay', batchPasteDelay, 'value', Gio.SettingsBindFlags.DEFAULT);
 		bind_enum(settings, 'open-clipboard-dialog-behavior', openDialogBehaviour, 'selected');
 
 		makeResettable(openDialog, settings, 'open-clipboard-dialog-shortcut');
 		makeResettable(toggleIncognito, settings, 'toggle-incognito-mode-shortcut');
+		makeResettable(toggleBatchCopy, settings, 'toggle-batch-copy-shortcut');
+		makeResettable(batchPasteDelay, settings, 'batch-paste-delay');
 		makeResettable(openDialogBehaviour, settings, 'open-clipboard-dialog-behavior');
 	}
 }

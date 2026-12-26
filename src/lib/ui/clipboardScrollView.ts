@@ -85,6 +85,14 @@ export class ClipboardScrollView extends St.ScrollView {
 		this._scrollContainer.setItemFactory(factory);
 	}
 
+	public setSelectionIndexProvider(provider: (entryId: number) => number) {
+		this._scrollContainer.setSelectionIndexProvider(provider);
+	}
+
+	public syncSelectionBadges() {
+		this._scrollContainer.syncSelectionBadges();
+	}
+
 	public addEntry(entry: ClipboardEntry) {
 		this._scrollContainer.addEntry(entry);
 	}

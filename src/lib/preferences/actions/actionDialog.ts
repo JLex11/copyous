@@ -80,6 +80,8 @@ export class TypesBox extends Gtk.Box {
 			this._typesBox.append(new Gtk.Image({ icon_name: Icon.Character, css_classes: ['dim-label'] }));
 		if (types.includes(ItemType.Color))
 			this._typesBox.append(new Gtk.Image({ icon_name: Icon.Color, css_classes: ['dim-label'] }));
+		if (types.includes(ItemType.Group))
+			this._typesBox.append(new Gtk.Image({ icon_name: Icon.Group, css_classes: ['dim-label'] }));
 	}
 }
 
@@ -180,6 +182,7 @@ class SelectTypesRow extends Adw.ActionRow {
 			[ItemType.Link]: new TypeRow(ItemType.Link, _('Link')),
 			[ItemType.Character]: new TypeRow(ItemType.Character, _('Character')),
 			[ItemType.Color]: new TypeRow(ItemType.Color, _('Color')),
+			[ItemType.Group]: new TypeRow(ItemType.Group, _('Group')),
 		};
 
 		Object.values(this._typeRows).forEach((row) => list.append(row));
@@ -200,6 +203,7 @@ class SelectTypesRow extends Adw.ActionRow {
 		if (this._types.includes(ItemType.Link)) this._typeRows[ItemType.Link].selected = true;
 		if (this._types.includes(ItemType.Character)) this._typeRows[ItemType.Character].selected = true;
 		if (this._types.includes(ItemType.Color)) this._typeRows[ItemType.Color].selected = true;
+		if (this._types.includes(ItemType.Group)) this._typeRows[ItemType.Group].selected = true;
 
 		this.notify('types');
 	}

@@ -16,6 +16,7 @@ import type { SignalMethods } from '../common/gjs.js';
 export const Shortcut = {
 	Open: 'open-clipboard-dialog-shortcut',
 	Incognito: 'toggle-incognito-mode-shortcut',
+	BatchCopy: 'toggle-batch-copy-shortcut',
 
 	Pin: 'pin-item-shortcut',
 	Delete: 'delete-item-shortcut',
@@ -54,6 +55,7 @@ class ShortcutBinding extends GObject.Object {
 const ShortcutManagerSignals = {
 	'open-clipboard-dialog': {},
 	'toggle-incognito-mode': {},
+	'toggle-batch-copy': {},
 } as const;
 
 @registerClass({
@@ -82,6 +84,7 @@ export class ShortcutManager extends GObject.Object {
 
 		this.registerGlobalShortcut(Shortcut.Open, 'open-clipboard-dialog');
 		this.registerGlobalShortcut(Shortcut.Incognito, 'toggle-incognito-mode');
+		this.registerGlobalShortcut(Shortcut.BatchCopy, 'toggle-batch-copy');
 
 		this.registerShortcut(Shortcut.Pin);
 		this.registerShortcut(Shortcut.Delete);
@@ -201,6 +204,7 @@ export class ShortcutManager extends GObject.Object {
 	public destroy(): void {
 		this.unregisterGlobalShortcut(Shortcut.Open);
 		this.unregisterGlobalShortcut(Shortcut.Incognito);
+		this.unregisterGlobalShortcut(Shortcut.BatchCopy);
 
 		this._shortcuts = {};
 		this._actor?.disconnectObject(this);

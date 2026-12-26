@@ -222,6 +222,7 @@ class ItemPopupMenu extends PopupMenu.PopupMenu<ItemPopupMenuSignals> {
 			[ItemType.Link]: this.addItem(_('__Link'), ItemType.Link),
 			[ItemType.Character]: this.addItem(_('C__haracter'), ItemType.Character),
 			[ItemType.Color]: this.addItem(_('Colo__r'), ItemType.Color),
+			[ItemType.Group]: this.addItem(_('__Group'), ItemType.Group),
 		};
 
 		this.actor.hide();
@@ -352,6 +353,7 @@ export class SearchEntry extends St.Entry {
 			[ItemType.Link]: loadIcon(ext, Icon.Link),
 			[ItemType.Character]: loadIcon(ext, Icon.Character),
 			[ItemType.Color]: loadIcon(ext, Icon.Color),
+			[ItemType.Group]: loadIcon(ext, Icon.Group),
 		};
 
 		// Item button

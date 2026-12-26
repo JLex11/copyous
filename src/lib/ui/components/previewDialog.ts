@@ -12,7 +12,7 @@ import type CopyousExtension from '../../../extension.js';
 import { ItemType } from '../../common/constants.js';
 import { registerClass } from '../../common/gjs.js';
 import { CustomColorScheme } from '../../common/settings.js';
-import { ClipboardEntry, CodeMetadata } from '../../database/database.js';
+import { ClipboardEntry, CodeMetadata, GroupMetadata } from '../../database/database.js';
 import { EditDialog } from './editDialog.js';
 
 const INITIAL_PREVIEW_LIMIT = 65536;
@@ -26,8 +26,25 @@ export function canPreview(entry: ClipboardEntry): boolean {
 		entry.type === ItemType.Link ||
 		entry.type === ItemType.File ||
 		entry.type === ItemType.Files ||
-		entry.type === ItemType.Character
+		entry.type === ItemType.Character ||
+		entry.type === ItemType.Group
 	);
+}
+
+function formatEntryPreviewText(entry: ClipboardEntry): string {
+	if (entry.type !== ItemType.Group) {
+		return entry.content;
+	}
+
+	const items = (entry.metadata as Partial<GroupMetadata> | null)?.items ?? [];
+	if (items.length === 0) return entry.content;
+
+	return items
+		.map((item, i) => {
+			const header = `--- [${i + 1}/${items.length}] ${item.title || item.type} ---`;
+			return `${header}\n${item.content}`;
+		})
+		.join('\n\n');
 }
 
 function countLines(text: string): number {
@@ -93,6 +110,7 @@ export class PreviewDialog extends ModalDialog.ModalDialog {
 	private readonly _matchLabel: St.Label;
 	private readonly _expandButton: St.Button | null = null;
 
+	private readonly _fullText: string;
 	private _expanded: boolean = false;
 	private _matches: [number, number][] = [];
 	private _activeMatch: number = -1;
@@ -116,8 +134,9 @@ export class PreviewDialog extends ModalDialog.ModalDialog {
 		const titleBase = entry.title || entry.type;
 		const title = langName ? `${titleBase} (${langName})` : titleBase;
 
-		const totalChars = entry.content.length;
-		const totalLines = countLines(entry.content);
+		this._fullText = formatEntryPreviewText(entry);
+		const totalChars = this._fullText.length;
+		const totalLines = countLines(this._fullText);
 		const content = new Dialog.MessageDialogContent({ title });
 		this.contentLayout.add_child(content);
 
@@ -261,10 +280,10 @@ export class PreviewDialog extends ModalDialog.ModalDialog {
 	}
 
 	private getDisplayedText(): string {
-		if (this._expanded || this.entry.content.length <= INITIAL_PREVIEW_LIMIT) {
-			return this.entry.content;
+		if (this._expanded || this._fullText.length <= INITIAL_PREVIEW_LIMIT) {
+			return this._fullText;
 		}
-		return this.entry.content.slice(0, INITIAL_PREVIEW_LIMIT);
+		return this._fullText.slice(0, INITIAL_PREVIEW_LIMIT);
 	}
 
 	private renderContent(): void {

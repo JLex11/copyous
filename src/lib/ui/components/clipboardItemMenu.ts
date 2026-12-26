@@ -90,6 +90,16 @@ export class ClipboardItemMenu extends PopupMenu.PopupMenu<ActionPopupMenuSectio
 
 		this.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
+		// Copy without pasting
+		const copyItem = new PopupMenu.PopupMenuItem(_('Copy (without pasting)'));
+		copyItem.connect('activate', () => {
+			if (this._entry) {
+				this.ext.clipboardManager?.copyEntry(this._entry).catch(() => {});
+				this._onPreviewDone?.();
+			}
+		});
+		this.addMenuItem(copyItem);
+
 		// Preview
 		this._previewSection = new PopupMenu.PopupMenuSection();
 		this.addMenuItem(this._previewSection);

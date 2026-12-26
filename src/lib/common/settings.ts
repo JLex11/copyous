@@ -107,6 +107,8 @@ export const Settings = {
 
 	OpenClipboardDialogShortcut: 'open-clipboard-dialog-shortcut',
 	ToggleIncognitoModeShortcut: 'toggle-incognito-mode-shortcut',
+	ToggleBatchCopyShortcut: 'toggle-batch-copy-shortcut',
+	BatchPasteDelay: 'batch-paste-delay',
 	OpenClipboardDialogBehavior: 'open-clipboard-dialog-behavior',
 
 	PinItemShortcut: 'pin-item-shortcut',
@@ -190,6 +192,8 @@ export const SettingsTypes = {
 
 	[Settings.OpenClipboardDialogShortcut]: 'strv',
 	[Settings.ToggleIncognitoModeShortcut]: 'strv',
+	[Settings.ToggleBatchCopyShortcut]: 'strv',
+	[Settings.BatchPasteDelay]: 'int',
 	[Settings.OpenClipboardDialogBehavior]: 'enum',
 
 	[Settings.PinItemShortcut]: 'strv',

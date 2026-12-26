@@ -20,7 +20,7 @@ import { ItemType } from '../common/constants.js';
 import { registerClass } from '../common/gjs.js';
 import { Icon, loadIcon } from '../common/icons.js';
 import { ClipboardHistory, IndicatorDisplay } from '../common/settings.js';
-import { ClipboardEntry } from '../database/database.js';
+import { ClipboardEntry, GroupMetadata } from '../database/database.js';
 import { VERSION } from '../misc/compatibility.js';
 
 @registerClass({
@@ -69,6 +69,7 @@ export class ConfirmClearHistoryDialog extends ModalDialog.ModalDialog {
 	},
 	Signals: {
 		'open-dialog': {},
+		'toggle-batch-copy': {},
 		'clear-history': {
 			param_types: [GObject.TYPE_INT],
 		},
@@ -76,11 +77,15 @@ export class ConfirmClearHistoryDialog extends ModalDialog.ModalDialog {
 })
 export class ClipboardIndicator extends PanelMenu.Button {
 	private _incognito: boolean = false;
+	private _batchRecording: boolean = false;
+	private _batchCount: number = 0;
 
 	declare menu: PopupMenu.PopupMenu;
 	private readonly _box: St.BoxLayout;
 	private readonly _icon: St.Icon;
+	private readonly _batchLabel: St.Label;
 	private readonly _incognitoSwitch: PopupMenu.PopupSwitchMenuItem;
+	private readonly _batchSwitch: PopupMenu.PopupSwitchMenuItem;
 	private _previewWidget?: St.Widget;
 
 	constructor(private ext: CopyousExtension) {
@@ -99,8 +104,24 @@ export class ClipboardIndicator extends PanelMenu.Button {
 		});
 		this._box.add_child(this._icon);
 
+		this._batchLabel = new St.Label({
+			style_class: 'copyous-batch-indicator',
+			y_align: Clutter.ActorAlign.CENTER,
+			visible: false,
+		});
+		this._box.add_child(this._batchLabel);
+
 		this._incognitoSwitch = new PopupMenu.PopupSwitchMenuItem(_('Incognito Mode'), false);
 		this.menu.addMenuItem(this._incognitoSwitch);
+
+		this._batchSwitch = new PopupMenu.PopupSwitchMenuItem(_('Batch Copy Mode'), false);
+		this._batchSwitch.connect('toggled', (_item, state: boolean) => {
+			if (state !== this._batchRecording) {
+				this.emit('toggle-batch-copy');
+			}
+		});
+		this.menu.addMenuItem(this._batchSwitch);
+
 		this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 		this.menu.addAction(_('Clear History'), () => this.confirmClearHistory());
 		this.menu.addAction(_('Settings'), () => ext.openPreferences());
@@ -168,6 +189,18 @@ export class ClipboardIndicator extends PanelMenu.Button {
 		this.incognito = !this.incognito;
 	}
 
+	setBatchRecording(recording: boolean, count: number) {
+		const increased = recording && count > this._batchCount;
+		this._batchRecording = recording;
+		this._batchCount = count;
+		this._batchSwitch.setToggleState(recording);
+		this._batchLabel.visible = recording;
+		this._batchLabel.text = `● ${count}`;
+		if (increased || (recording && count === 0)) {
+			this.animate();
+		}
+	}
+
 	animate() {
 		if (this._icon.visible && this.ext.settings.get_boolean('wiggle-indicator')) {
 			animationUtils.wiggle(this._icon, { offset: 2, duration: 65, wiggleCount: 3 });
@@ -203,6 +236,11 @@ export class ClipboardIndicator extends PanelMenu.Button {
 				pixbuf.fill(parseInt(color.toString().padEnd(9, 'f').replace('#', '0x')));
 				const [, buffer] = pixbuf.save_to_bufferv('png', null, null);
 				this.showImageBytes(buffer);
+				break;
+			}
+			case ItemType.Group: {
+				const count = (entry.metadata as Partial<GroupMetadata> | null)?.items?.length ?? 0;
+				this.showText(ngettext('%d Item (Group)', '%d Items (Group)', count).format(count));
 				break;
 			}
 		}

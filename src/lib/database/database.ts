@@ -9,7 +9,7 @@ import { ClipboardHistory } from '../common/settings.js';
 /**
  * Metadata.
  */
-export type Metadata = CodeMetadata | FileMetadata | LinkMetadata;
+export type Metadata = CodeMetadata | FileMetadata | LinkMetadata | GroupMetadata;
 
 /**
  * Programming language.
@@ -50,6 +50,23 @@ export interface LinkMetadata {
 	title: string | null;
 	description: string | null;
 	image: string | null;
+}
+
+/**
+ * Group sub-item.
+ */
+export interface GroupSubItem {
+	type: ItemType;
+	content: string;
+	metadata: Metadata | null;
+	title: string;
+}
+
+/**
+ * Group metadata.
+ */
+export interface GroupMetadata {
+	items: GroupSubItem[];
 }
 
 /**
