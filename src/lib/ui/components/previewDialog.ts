@@ -1,5 +1,6 @@
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import Graphene from 'gi://Graphene';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
@@ -107,6 +108,7 @@ export class PreviewDialog extends ModalDialog.ModalDialog {
 		super({
 			styleClass: 'clipboard-item-preview-dialog',
 			destroyOnClose: true,
+			shellReactive: true,
 		});
 
 		const metadata = entry.type === ItemType.Code ? (entry.metadata as Partial<CodeMetadata> | null) : null;
@@ -332,6 +334,16 @@ export class PreviewDialog extends ModalDialog.ModalDialog {
 			0,
 			Math.min(maxScroll, ratio * adjustment.get_upper() - adjustment.page_size * 0.3),
 		);
+	}
+
+	override vfunc_button_press_event(event: Clutter.Event): boolean {
+		const [x, y] = event.get_coords();
+		if (this.dialogLayout.get_transformed_extents().contains_point(new Graphene.Point({ x, y }))) {
+			return Clutter.EVENT_PROPAGATE;
+		}
+
+		this.close();
+		return Clutter.EVENT_STOP;
 	}
 
 	override vfunc_key_press_event(event: Clutter.Event): boolean {
