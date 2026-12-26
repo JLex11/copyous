@@ -12,6 +12,7 @@ import {
 	get_next_visible_sibling,
 	get_previous_visible_sibling,
 } from '../misc/actor.js';
+import { SearchSnippet, buildSearchSnippet } from '../misc/searchParser.js';
 import { ClipboardItem } from './items/clipboardItem.js';
 import { State, StatusItem } from './items/statusItem.js';
 import { SearchChange, SearchQuery } from './searchEntry.js';
@@ -27,6 +28,7 @@ export class ClipboardScrollContainer extends St.BoxLayout {
 	private _entries: ClipboardEntry[] = [];
 	private _items: Map<number, ClipboardItem> = new Map();
 	private _matchedIds: Set<number> | null = null;
+	private _searchSnippets: Map<number, SearchSnippet> = new Map();
 	private _renderLimit: number = INITIAL_RENDER_LIMIT;
 	private _searchSeq: number = 0;
 	private _hasMore: boolean = false;
@@ -243,6 +245,25 @@ export class ClipboardScrollContainer extends St.BoxLayout {
 		return query.matchesEntry(false, entry, entry.content);
 	}
 
+	private getSnippetForEntry(entry: ClipboardEntry): SearchSnippet | null {
+		if (!this._lastQuery?.parsed.hasTextCriteria) return null;
+		if (entry.type !== ItemType.Text && entry.type !== ItemType.Code) return null;
+
+		if (this._matchedIds !== null) {
+			return this._searchSnippets.get(entry.id) ?? null;
+		}
+
+		if (this._searchSnippets.has(entry.id)) {
+			return this._searchSnippets.get(entry.id) ?? null;
+		}
+
+		const snippet = buildSearchSnippet(entry.content, this._lastQuery.parsed);
+		if (snippet) {
+			this._searchSnippets.set(entry.id, snippet);
+		}
+		return snippet;
+	}
+
 	private entryMatches(entry: ClipboardEntry): boolean {
 		if (this._matchedIds !== null) {
 			return this._matchedIds.has(entry.id);
@@ -274,6 +295,7 @@ export class ClipboardScrollContainer extends St.BoxLayout {
 				}
 
 				if (!item.visible) item.visible = true;
+				item.setSearchSnippet(this.getSnippetForEntry(entry));
 				shown++;
 			} else {
 				if (matches) hasMore = true;
@@ -300,6 +322,7 @@ export class ClipboardScrollContainer extends St.BoxLayout {
 		}
 		this._entries = [];
 		this._matchedIds = null;
+		this._searchSnippets.clear();
 		this._renderLimit = INITIAL_RENDER_LIMIT;
 		this._searchSeq++;
 		this._hasMore = false;
@@ -414,20 +437,26 @@ export class ClipboardScrollContainer extends St.BoxLayout {
 					excludeTagged: query.excludeTagged,
 					type: query.type,
 				})
-				.then((ids) => {
+				.then(({ ids, snippets }) => {
 					if (seq !== this._searchSeq) return;
 					this._matchedIds = new Set(ids);
+					this._searchSnippets.clear();
+					for (const [idStr, snippet] of Object.entries(snippets)) {
+						this._searchSnippets.set(Number(idStr), snippet);
+					}
 					this.applySearchResult();
 				})
 				.catch(() => {
 					if (seq !== this._searchSeq) return;
 					this._matchedIds = null;
+					this._searchSnippets.clear();
 					this.applySearchResult();
 				});
 			return;
 		}
 
 		this._matchedIds = null;
+		this._searchSnippets.clear();
 		this.applySearchResult();
 	}
 

@@ -14,6 +14,7 @@ import { enumParamSpec, registerClass } from '../common/gjs.js';
 import { Icon, loadIcon } from '../common/icons.js';
 import { ClipboardEntry } from '../database/database.js';
 import { ButtonMask } from '../misc/compatibility.js';
+import { ParsedSearchQuery, matchesLanguage, parseSearchQuery } from '../misc/searchParser.js';
 import { Shortcut } from '../misc/shortcuts.js';
 import { TagsItem } from './components/tagsItem.js';
 
@@ -59,6 +60,8 @@ export type SearchChange = (typeof SearchChange)[keyof typeof SearchChange];
 	},
 })
 export class SearchQuery extends GObject.Object {
+	readonly parsed: ParsedSearchQuery;
+
 	constructor(
 		readonly change: SearchChange,
 		readonly query: string,
@@ -70,18 +73,32 @@ export class SearchQuery extends GObject.Object {
 		private readonly collator: Intl.Collator,
 	) {
 		super();
+		this.parsed = parseSearchQuery(query);
 	}
 
 	public matchesPinned(pinned: boolean): boolean {
-		return (!this.pinned && !this.excludePinned) || this.pinned === pinned;
+		const reqPinned = this.pinned || this.parsed.pinned;
+		const reqUnpinned = this.excludePinned || this.parsed.excludePinned;
+		if (reqPinned && reqUnpinned) return false;
+		return (!reqPinned && !reqUnpinned) || reqPinned === pinned;
 	}
 
 	public matchesTag(tag: Tag | null): boolean {
-		return (this.tag === null && !this.excludeTagged) || this.tag === tag;
+		if (this.tag !== null && this.parsed.tag !== null && this.tag !== this.parsed.tag) return false;
+		const reqTag = this.tag ?? this.parsed.tag;
+		const reqUntagged = this.excludeTagged || this.parsed.excludeTagged;
+		if (reqTag !== null && reqUntagged) return false;
+		return (reqTag === null && !reqUntagged) || reqTag === tag;
 	}
 
 	public matchesType(type: ItemType): boolean {
-		return this.type === null || this.type === type;
+		if (this.type !== null && this.parsed.type !== null && this.type !== this.parsed.type) return false;
+		let reqType = this.type ?? this.parsed.type;
+		if (this.parsed.lang !== null) {
+			if (reqType !== null && reqType !== ItemType.Code) return false;
+			reqType = ItemType.Code;
+		}
+		return reqType === null || reqType === type;
 	}
 
 	public matchesProperties(pinned: boolean, tag: Tag | null, type: ItemType): boolean {
@@ -89,10 +106,27 @@ export class SearchQuery extends GObject.Object {
 	}
 
 	public matchesQuery(...text: string[]): boolean {
-		if (this.query.length === 0) return true;
+		if (!this.parsed.hasTextCriteria) return true;
 		if (text.length === 0) return false;
 
-		return text.some((s) => localeContains(this.collator, s, this.query));
+		for (const term of this.parsed.terms) {
+			if (!text.some((s) => localeContains(this.collator, s, term))) {
+				return false;
+			}
+		}
+
+		for (const r of this.parsed.regexes) {
+			try {
+				const re = new RegExp(r.pattern, r.flags);
+				if (!text.some((s) => re.test(s))) {
+					return false;
+				}
+			} catch {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	public matchesEntry(state: boolean, entry: ClipboardEntry, ...text: string[]): boolean {
@@ -101,8 +135,10 @@ export class SearchQuery extends GObject.Object {
 		if (this.change === SearchChange.MoreStrict && !state) return false;
 
 		if (!this.matchesProperties(entry.pinned, entry.tag, entry.type)) return false;
-		if (this.matchesQuery(...text)) return true;
-		return entry.title ? this.matchesQuery(entry.title) : false;
+		if (this.parsed.lang !== null && !matchesLanguage(entry.metadata, this.parsed.lang)) return false;
+
+		const allTexts = entry.title ? [...text, entry.title] : text;
+		return this.matchesQuery(...allTexts);
 	}
 
 	public withChange(change: SearchChange): SearchQuery {

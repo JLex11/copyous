@@ -13,6 +13,7 @@ import { ClipboardEntry } from '../../database/database.js';
 import { Shortcut } from '../../misc/shortcuts.js';
 import { ActionPopupMenuSection, ActionPopupMenuSectionSignals } from './actionMenu.js';
 import { EditDialog } from './editDialog.js';
+import { PreviewDialog, canPreview } from './previewDialog.js';
 import { ShortcutLabel } from './shortcutLabel.js';
 import { TagsItem } from './tagsItem.js';
 
@@ -66,8 +67,10 @@ export class ClipboardItemMenu extends PopupMenu.PopupMenu<ActionPopupMenuSectio
 	private _entry: ClipboardEntry | null = null;
 
 	private readonly _tagsItem: TagsItem;
+	private readonly _previewSection: PopupMenu.PopupMenuSection;
 	private readonly _editSection: PopupMenu.PopupMenuSection;
 	private readonly _actionMenuSection: ActionPopupMenuSection;
+	private _onPreviewDone?: () => void;
 
 	constructor(private ext: CopyousExtension) {
 		super(Main.layoutManager.dummyCursor, 0, St.Side.TOP);
@@ -86,6 +89,32 @@ export class ClipboardItemMenu extends PopupMenu.PopupMenu<ActionPopupMenuSectio
 		});
 
 		this.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+		// Preview
+		this._previewSection = new PopupMenu.PopupMenuSection();
+		this.addMenuItem(this._previewSection);
+
+		const previewItem = new PopupMenu.PopupBaseMenuItem();
+		previewItem.add_child(
+			new St.Label({
+				text: _('Preview'),
+				y_expand: true,
+				y_align: Clutter.ActorAlign.CENTER,
+			}),
+		);
+		previewItem.add_child(
+			new ShortcutLabel('<Control>p', {
+				x_expand: true,
+				y_expand: true,
+				x_align: Clutter.ActorAlign.END,
+				y_align: Clutter.ActorAlign.CENTER,
+				opacity: 180,
+			}),
+		);
+		previewItem.connect('activate', () => {
+			if (this._entry) this.preview(this._entry, this._onPreviewDone);
+		});
+		this._previewSection.addMenuItem(previewItem);
 
 		// Edit
 		this._editSection = new PopupMenu.PopupMenuSection();
@@ -153,7 +182,19 @@ export class ClipboardItemMenu extends PopupMenu.PopupMenu<ActionPopupMenuSectio
 		this._actionMenuSection.entry = entry;
 
 		this._tagsItem.tag = entry.tag;
+		this._previewSection.actor.visible = canPreview(entry);
 		this._editSection.actor.visible = canEdit(entry);
+	}
+
+	public setOnPreviewDone(cb: () => void): void {
+		this._onPreviewDone = cb;
+	}
+
+	public preview(entry: ClipboardEntry, onDone?: () => void) {
+		if (canPreview(entry)) {
+			const previewDialog = new PreviewDialog(this.ext, entry, onDone ?? this._onPreviewDone);
+			previewDialog.open();
+		}
 	}
 
 	public edit(entry: ClipboardEntry) {

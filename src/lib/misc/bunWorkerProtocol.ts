@@ -1,5 +1,8 @@
 import type { ItemType, Tag } from '../common/constants.js';
 import type { Language, Metadata } from '../database/database.js';
+import type { SearchSnippet } from './searchParser.js';
+
+export type { SearchSnippet };
 
 export type UpdateableProperty = 'type' | 'content' | 'pinned' | 'tag' | 'datetime' | 'metadata' | 'title';
 
@@ -64,7 +67,7 @@ export interface WorkerRequestMap {
 			excludeTagged: boolean;
 			type: ItemType | null;
 		};
-		result: { ids: number[] };
+		result: { ids: number[]; snippets: Record<number, SearchSnippet> };
 	};
 	'hljs.detect': {
 		params: { code: string };

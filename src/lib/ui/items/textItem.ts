@@ -9,6 +9,7 @@ import { registerClass } from '../../common/gjs.js';
 import { Icon } from '../../common/icons.js';
 import { TextItemSettings } from '../../common/settings.js';
 import { ClipboardEntry } from '../../database/database.js';
+import type { SearchSnippet } from '../../misc/searchParser.js';
 import { TextInfo } from '../components/contentInfo.js';
 import { Label } from '../components/label.js';
 import { ClipboardItem } from './clipboardItem.js';
@@ -45,6 +46,10 @@ export class TextItem extends ClipboardItem {
 
 		this.updateText();
 		this.updateTextInfo();
+	}
+
+	public override setSearchSnippet(snippet: SearchSnippet | null): void {
+		this._text.searchSnippet = snippet;
 	}
 
 	private updateText() {

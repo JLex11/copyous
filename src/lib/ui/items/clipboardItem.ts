@@ -9,6 +9,7 @@ import { Icon } from '../../common/icons.js';
 import { MiddleClickAction } from '../../common/settings.js';
 import { ClipboardEntry } from '../../database/database.js';
 import { ButtonMask } from '../../misc/compatibility.js';
+import type { SearchSnippet } from '../../misc/searchParser.js';
 import { Shortcut } from '../../misc/shortcuts.js';
 import { HoleEffect } from '../effects/holeEffect.js';
 import { SearchQuery } from '../searchEntry.js';
@@ -25,6 +26,7 @@ import { ClipboardItemHeader } from './clipboardItemHeader.js';
 		'activate-ctrl': {},
 		'activate-action': { param_types: [GObject.TYPE_STRING] },
 		'edit': {},
+		'preview': {},
 		'open-menu': { param_types: [GObject.TYPE_INT, GObject.TYPE_INT, GObject.TYPE_INT, GObject.TYPE_INT] },
 	},
 })
@@ -139,6 +141,10 @@ export class ClipboardItem extends St.Button {
 
 	public search(query: SearchQuery) {
 		this.visible = query.matchesEntry(this.visible, this.entry, this.entry.content);
+	}
+
+	public setSearchSnippet(_snippet: SearchSnippet | null): void {
+		// Overridden by TextItem and CodeItem
 	}
 
 	private updateSize() {
@@ -274,6 +280,12 @@ export class ClipboardItem extends St.Button {
 		// Edit
 		if (action === Shortcut.Edit) {
 			this.emit('edit');
+			return Clutter.EVENT_STOP;
+		}
+
+		// Quick preview (Ctrl+P)
+		if (event.has_control_modifier() && (key === Clutter.KEY_p || key === Clutter.KEY_P)) {
+			this.emit('preview');
 			return Clutter.EVENT_STOP;
 		}
 

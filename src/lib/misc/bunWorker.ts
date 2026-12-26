@@ -254,9 +254,10 @@ export class BunWorkerClient {
 		return this.request('hljs.highlight', { code, language, light });
 	}
 
-	public async searchEntries(params: WorkerRequestMap['db.search']['params']): Promise<number[]> {
-		const res = await this.request('db.search', params);
-		return res.ids;
+	public async searchEntries(
+		params: WorkerRequestMap['db.search']['params'],
+	): Promise<WorkerRequestMap['db.search']['result']> {
+		return this.request('db.search', params);
 	}
 
 	public destroy(): void {

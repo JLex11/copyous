@@ -8,6 +8,7 @@ import { registerClass } from '../../common/gjs.js';
 import { Icon } from '../../common/icons.js';
 import { CodeItemSettings } from '../../common/settings.js';
 import { ClipboardEntry, CodeMetadata } from '../../database/database.js';
+import type { SearchSnippet } from '../../misc/searchParser.js';
 import { CodeLabel } from '../components/codeLabel.js';
 import { CodeInfo } from '../components/contentInfo.js';
 import { ClipboardItem } from './clipboardItem.js';
@@ -71,6 +72,10 @@ export class CodeItem extends ClipboardItem {
 		this._code.connect('notify::language', () => {
 			this.entry.metadata = { language: this._code.language };
 		});
+	}
+
+	public override setSearchSnippet(snippet: SearchSnippet | null): void {
+		this._code.searchSnippet = snippet;
 	}
 
 	private updateCode() {

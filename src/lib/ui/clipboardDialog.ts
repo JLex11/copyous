@@ -348,6 +348,7 @@ export class ClipboardDialog extends Clutter.Actor {
 
 		// Clipboard item menu
 		this._clipboardItemMenu = new ClipboardItemMenu(ext);
+		this._clipboardItemMenu.setOnPreviewDone(() => this.close());
 		const clipboardItemMenuManager = new PopupMenu.PopupMenuManager(this);
 		clipboardItemMenuManager.addMenu(this._clipboardItemMenu, 0);
 
@@ -583,8 +584,14 @@ export class ClipboardDialog extends Clutter.Actor {
 			return null;
 		}
 
-		// Connect edit
-		item.connectObject('edit', () => this._clipboardItemMenu.edit(entry), this);
+		// Connect edit and preview
+		item.connectObject(
+			'edit',
+			() => this._clipboardItemMenu.edit(entry),
+			'preview',
+			() => this._clipboardItemMenu.preview(entry, () => this.close()),
+			this,
+		);
 
 		// Connect item menu
 		item.connectObject(

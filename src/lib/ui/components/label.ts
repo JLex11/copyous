@@ -1,7 +1,9 @@
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
 import { registerClass } from '../../common/gjs.js';
+import type { SearchSnippet } from '../../misc/searchParser.js';
 
 interface ConstructorProps {
 	tabWidth: number;
@@ -69,6 +71,49 @@ export function normalizeIndentation(text: string, tabWidth: number): string {
 	return text.replace(new RegExp('^' + ' '.repeat(length), 'gm'), '');
 }
 
+export function snippetsEqual(a: SearchSnippet | null, b: SearchSnippet | null): boolean {
+	if (a === b) return true;
+	if (!a || !b) return false;
+	if (a.startLine !== b.startLine || a.text !== b.text || a.matchRanges.length !== b.matchRanges.length) {
+		return false;
+	}
+	for (let i = 0; i < a.matchRanges.length; i++) {
+		if (a.matchRanges[i]![0] !== b.matchRanges[i]![0] || a.matchRanges[i]![1] !== b.matchRanges[i]![1]) {
+			return false;
+		}
+	}
+	return true;
+}
+
+export function renderSnippetMarkup(snippet: SearchSnippet, light: boolean, showLineHint: boolean): string {
+	const bg = light ? '#F6D32D' : '#E5A50A';
+	const fg = '#000000';
+	const { text, matchRanges, startLine } = snippet;
+
+	let out = '';
+	let cursor = 0;
+	for (const [start, end] of matchRanges) {
+		const s = Math.max(cursor, start);
+		const e = Math.min(text.length, end);
+		if (s > cursor) {
+			out += GLib.markup_escape_text(text.slice(cursor, s), -1);
+		}
+		if (e > s) {
+			out += `<span bgcolor="${bg}" fgcolor="${fg}" weight="bold">${GLib.markup_escape_text(text.slice(s, e), -1)}</span>`;
+		}
+		cursor = Math.max(cursor, e);
+	}
+	if (cursor < text.length) {
+		out += GLib.markup_escape_text(text.slice(cursor), -1);
+	}
+
+	if (showLineHint && startLine > 1) {
+		return `<span alpha="55%">… L${startLine}</span>\n${out}`;
+	}
+
+	return out;
+}
+
 @registerClass({
 	Properties: {
 		'label': GObject.ParamSpec.string('label', null, null, GObject.ParamFlags.READWRITE, ''),
@@ -78,6 +123,7 @@ export function normalizeIndentation(text: string, tabWidth: number): string {
 export class Label extends St.Label {
 	private _tabWidth: number = 4;
 	private _label: string = '';
+	private _searchSnippet: SearchSnippet | null = null;
 
 	constructor(props: Partial<St.Label.ConstructorProps> & Partial<ConstructorProps>) {
 		super(props);
@@ -114,7 +160,23 @@ export class Label extends St.Label {
 		this.notify('tab-width');
 	}
 
+	get searchSnippet(): SearchSnippet | null {
+		return this._searchSnippet;
+	}
+
+	set searchSnippet(snippet: SearchSnippet | null) {
+		if (snippetsEqual(this._searchSnippet, snippet)) return;
+		this._searchSnippet = snippet;
+		this.updateLabel();
+	}
+
 	private updateLabel() {
+		if (this._searchSnippet) {
+			this.clutter_text.set_markup(renderSnippetMarkup(this._searchSnippet, false, true));
+			return;
+		}
+
+		this.clutter_text.use_markup = false;
 		this.text = normalizeIndentation(trim(truncatePreview(this.label)), this.tabWidth);
 	}
 }

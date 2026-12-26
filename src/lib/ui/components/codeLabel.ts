@@ -8,7 +8,8 @@ import type CopyousExtension from '../../../extension.js';
 import { registerClass } from '../../common/gjs.js';
 import { CustomColorScheme } from '../../common/settings.js';
 import { Language } from '../../database/database.js';
-import { normalizeIndentation, trim, truncatePreview } from './label.js';
+import type { SearchSnippet } from '../../misc/searchParser.js';
+import { normalizeIndentation, renderSnippetMarkup, snippetsEqual, trim, truncatePreview } from './label.js';
 
 // https://gitlab.gnome.org/GNOME/gtksourceview/-/blob/master/data/styles/Adwaita-dark.xml
 // https://gitlab.gnome.org/GNOME/gtksourceview/-/blob/master/data/styles/Adwaita.xml
@@ -263,6 +264,7 @@ export class CodeLabel extends St.Label {
 	private _showLineNumbers = true;
 
 	private _highlighted: string = '';
+	private _searchSnippet: SearchSnippet | null = null;
 	private _highlightSeq: number = 0;
 	private _destroyed: boolean = false;
 
@@ -364,10 +366,27 @@ export class CodeLabel extends St.Label {
 		this.notify('tab-width');
 	}
 
+	get searchSnippet(): SearchSnippet | null {
+		return this._searchSnippet;
+	}
+
+	set searchSnippet(snippet: SearchSnippet | null) {
+		if (snippetsEqual(this._searchSnippet, snippet)) return;
+		this._searchSnippet = snippet;
+		this.updateText();
+	}
+
 	private updateText() {
 		if (this._code == null) return;
 
 		const seq = ++this._highlightSeq;
+
+		if (this._searchSnippet) {
+			const light = this.ext.themeManager?.colorScheme === CustomColorScheme.Light;
+			this._highlighted = renderSnippetMarkup(this._searchSnippet, light, false);
+			this.updateLabel();
+			return;
+		}
 
 		// Trim indentation before highlighting to prevent empty lines
 		let text = normalizeIndentation(trim(truncatePreview(this._code)), this.tabWidth);
@@ -430,7 +449,11 @@ export class CodeLabel extends St.Label {
 			const color =
 				this.ext.themeManager?.colorScheme === CustomColorScheme.Light ? Colors.dark_7 : Colors.light_1;
 			const span = `<span color="${color}" alpha="50%">`;
-			text = lines.map((l, i) => `${span}${i.toString().padEnd(2, ' ')}</span> ${l}`).join('\n');
+			const startLine = this._searchSnippet ? this._searchSnippet.startLine : 0;
+			const maxWidth = Math.max(2, String(startLine + lines.length - 1).length);
+			text = lines
+				.map((l, i) => `${span}${(startLine + i).toString().padEnd(maxWidth, ' ')}</span> ${l}`)
+				.join('\n');
 		}
 
 		// Add blank line to fix the first span not being styled
